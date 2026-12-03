@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pencarian - TanwirNews</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="style-publik.css" rel="stylesheet">
+</head>
+<body>
+
+<header>
+  <div class="topbar"><div class="container-xl d-flex justify-content-between align-items-center gap-3">
+    <div class="d-flex align-items-center gap-2 flex-grow-1 min-w-0"><a href="berita.html" class="tn-pill"><i class="bi bi-megaphone-fill"></i> Pengumuman</a>
+      <!-- PHP: judul pengumuman terbaru -->
+      <a href="detail-berita.html" class="tn-ann">Judul pengumuman terbaru ditampilkan di sini</a></div>
+    <div class="d-flex align-items-center gap-2 flex-shrink-0"><!-- PHP: tanggal hari ini --><span class="tn-date"><i class="bi bi-calendar3"></i> Kamis, 3 Desember 2026</span></div>
+  </div></div>
+</header>
+
+<!-- Navbar sticky: tetap terlihat saat halaman di-scroll -->
+  <nav class="navtn" aria-label="Menu utama">
+    <input type="checkbox" id="cari-toggle" class="cari-toggle" aria-hidden="true" tabindex="-1">
+    <div class="container-xl nav-row">
+      <a href="beranda.html" class="brand"><span class="brand-ico"><svg class="logo-mark" viewBox="0 0 40 48" aria-hidden="true"><path fill="currentColor" d="M20 0C24 12 38 18 38 31a18 17 0 0 1-36 0C2 22 9 17 12 11c1 6 3 8 6 9C15 12 17 5 20 0z"/><path class="logo-in" d="M20 22c5 6 9 9 9 14a9 9 0 0 1-18 0c0-5 4-8 9-14z"/></svg></span><span><b>Tanwir<em>News</em></b><small>Berita • Informasi • Inspirasi</small></span></a>
+      <ul class="menu">
+        <li class="home "><a href="beranda.html">Beranda</a></li>
+        <li class="has-sub "><a href="berita.html">Berita <i class="bi bi-chevron-down"></i></a>
+          <ul class="sub">
+            <li><a href="berita.html">Semua Berita</a></li>
+            <li><a href="berita.html">Akademik</a></li>
+            <li><a href="berita.html">Olahraga</a></li>
+            <li><a href="berita.html">Libur</a></li>
+            <li><a href="berita.html">Ta'lim</a></li>
+            <li><a href="berita.html">Event</a></li>
+            <li><a href="berita.html">Pembangunan</a></li>
+            </ul></li>
+        <li class=""><a href="berita.html">Pengumuman</a></li>
+        <li class=""><a href="galeri-foto.html">Galeri Foto</a></li>
+        <li class=""><a href="tentang-kami.html">Tentang Kami</a></li>
+      </ul>
+      <div class="nav-tools">
+        <label for="cari-toggle" class="icon-btn" title="Cari berita" aria-label="Cari berita"><i class="bi bi-search"></i></label>
+        <a href="bookmark.html" class="icon-btn" title="Bookmark" aria-label="Bookmark"><i class="bi bi-bookmark-fill"></i></a>
+        <span class="nav-div"></span>
+        <label class="theme" title="Mode gelap / terang"><input type="checkbox" id="dark" aria-label="Mode gelap"><i class="bi bi-moon-fill moon"></i><i class="bi bi-sun-fill sun"></i></label>
+        <a href="berita.html" class="icon-btn" title="Pengumuman terbaru" aria-label="Pengumuman terbaru"><i class="bi bi-bell-fill"></i><!-- PHP: angka pengumuman baru 7 hari terakhir --><span class="badge-n">3</span></a>
+      </div>
+    </div>
+    <div class="search-pop"><div class="container-xl">
+      <form class="search" action="pencarian.html"><i class="bi bi-search"></i><input type="search" name="q" placeholder="Cari berita di TanwirNews..." aria-label="Cari berita"><button aria-label="Cari">Cari</button></form>
+    </div></div>
+  </nav>
+
+<main class="container-xl">
+<div class="crumb"><a href="beranda.html" aria-label="Beranda"><i class="bi bi-house-door-fill"></i></a><i class="bi bi-chevron-right"></i><span>Pencarian</span></div>
+<div class="page-hero"><span class="hero-icon"><i class="bi bi-search"></i></span><div><h1>Hasil Pencarian</h1><p>8 berita ditemukan untuk “kata kunci”</p></div></div>
+
+<div class="row g-3"><div class="col-lg-9 list-col">
+  <div class="filters"><div class="chips"><a class="chip" href="berita.html"><input type="radio" tabindex="-1" aria-hidden="true" checked><span><i class="bi bi-search"></i> “kata kunci”</span></a></div><select class="form-select form-select-sm sort" aria-label="Urutkan" onchange="location.href=this.value"><option value="pencarian.html" selected>Terbaru</option><option value="pencarian.html">Terlama</option><option value="pencarian.html">Terpopuler</option></select></div>
+
+  <!-- PHP: jika tidak ada hasil, tampilkan pemberitahuan "Tidak ada berita yang cocok dengan kata kunci tersebut." -->
+  <!-- PHP: loop hasil pencarian (8 per halaman) -->
+    <article class="item">
+      <a href="detail-berita.html" class="item-img"><div class="ph-img "><i class="bi bi-image"></i></div></a>
+      <div class="grow">
+        <span class="badge-red"><i class="bi bi-mortarboard-fill"></i> Akademik</span>
+        <span class="js-judul">Judul Berita Contoh Pertama</span>
+        <span class="js-ringkas">Ringkasan berita ditampilkan di sini. Teks ini nantinya diganti dengan potongan isi berita dari database.</span>
+        <div class="meta"><i class="bi bi-calendar3"></i><span>1 Des 2026</span><i class="bi bi-eye"></i><span>1.250</span></div>
+      </div>
+      <a href="detail-berita.html" class="btn-red align-self-center">Baca Selengkapnya <i class="bi bi-arrow-right"></i></a>
+    </article>
+    <article class="item">
+      <a href="detail-berita.html" class="item-img"><div class="ph-img "><i class="bi bi-image"></i></div></a>
+      <div class="grow">
+        <span class="badge-red"><i class="bi bi-calendar2-event-fill"></i> Event</span>
+        <span class="js-judul">Judul Berita Contoh Kedua</span>
+        <span class="js-ringkas">Ringkasan berita ditampilkan di sini. Teks ini nantinya diganti dengan potongan isi berita dari database.</span>
+        <div class="meta"><i class="bi bi-calendar3"></i><span>30 Nov 2026</span><i class="bi bi-eye"></i><span>980</span></div>
+      </div>
+      <a href="detail-berita.html" class="btn-red align-self-center">Baca Selengkapnya <i class="bi bi-arrow-right"></i></a>
+    </article>
+    <article class="item">
+      <a href="detail-berita.html" class="item-img"><div class="ph-img "><i class="bi bi-image"></i></div></a>
+      <div class="grow">
+        <span class="badge-red"><i class="bi bi-trophy-fill"></i> Olahraga</span>
+        <span class="js-judul">Judul Berita Contoh Ketiga</span>
+        <span class="js-ringkas">Ringkasan berita ditampilkan di sini. Teks ini nantinya diganti dengan potongan isi berita dari database.</span>
+        <div class="meta"><i class="bi bi-calendar3"></i><span>29 Nov 2026</span><i class="bi bi-eye"></i><span>745</span></div>
+      </div>
+      <a href="detail-berita.html" class="btn-red align-self-center">Baca Selengkapnya <i class="bi bi-arrow-right"></i></a>
+    </article>
+    <article class="item">
+      <a href="detail-berita.html" class="item-img"><div class="ph-img "><i class="bi bi-image"></i></div></a>
+      <div class="grow">
+        <span class="badge-red"><i class="bi bi-buildings-fill"></i> Pembangunan</span>
+        <span class="js-judul">Judul Berita Contoh Keempat</span>
+        <span class="js-ringkas">Ringkasan berita ditampilkan di sini. Teks ini nantinya diganti dengan potongan isi berita dari database.</span>
+        <div class="meta"><i class="bi bi-calendar3"></i><span>28 Nov 2026</span><i class="bi bi-eye"></i><span>512</span></div>
+      </div>
+      <a href="detail-berita.html" class="btn-red align-self-center">Baca Selengkapnya <i class="bi bi-arrow-right"></i></a>
+    </article>
+  <nav aria-label="Halaman"><ul class="pagination justify-content-center"><li class="page-item disabled"><a class="page-link" href="pencarian.html">&lsaquo;</a></li><li class="page-item active"><a class="page-link" href="pencarian.html">1</a></li><li class="page-item "><a class="page-link" href="pencarian.html">2</a></li><li class="page-item "><a class="page-link" href="pencarian.html">3</a></li><li class="page-item "><a class="page-link" href="pencarian.html">&rsaquo;</a></li></ul></nav>
+</div>
+<div class="col-lg-3 sticky-side">
+  <section class="box box-side"><div class="box-head"><h2><i class="bi bi-fire"></i> Berita Terpopuler</h2></div><div class="box-body rank-list">
+      <!-- PHP: loop 5 berita terpopuler -->
+      <a href="detail-berita.html" class="rank"><b>1</b>
+        <div class="ph-img thumb"><i class="bi bi-image"></i></div>
+        <div class="grow">
+          <span class="js-judul">Judul Berita Contoh Pertama</span>
+          <div class="meta"><i class="bi bi-eye"></i><span>1.250 dibaca</span></div>
+        </div>
+      </a>
+      <a href="detail-berita.html" class="rank"><b>2</b>
+        <div class="ph-img thumb"><i class="bi bi-image"></i></div>
+        <div class="grow">
+          <span class="js-judul">Judul Berita Contoh Kedua</span>
+          <div class="meta"><i class="bi bi-eye"></i><span>980 dibaca</span></div>
+        </div>
+      </a>
+      <a href="detail-berita.html" class="rank"><b>3</b>
+        <div class="ph-img thumb"><i class="bi bi-image"></i></div>
+        <div class="grow">
+          <span class="js-judul">Judul Berita Contoh Ketiga</span>
+          <div class="meta"><i class="bi bi-eye"></i><span>745 dibaca</span></div>
+        </div>
+      </a>
+      <a href="detail-berita.html" class="rank"><b>4</b>
+        <div class="ph-img thumb"><i class="bi bi-image"></i></div>
+        <div class="grow">
+          <span class="js-judul">Judul Berita Contoh Keempat</span>
+          <div class="meta"><i class="bi bi-eye"></i><span>512 dibaca</span></div>
+        </div>
+      </a>
+      <a href="detail-berita.html" class="rank"><b>5</b>
+        <div class="ph-img thumb"><i class="bi bi-image"></i></div>
+        <div class="grow">
+          <span class="js-judul">Judul Berita Contoh Kelima</span>
+          <div class="meta"><i class="bi bi-eye"></i><span>430 dibaca</span></div>
+        </div>
+      </a>
+      
+    </div></section>
+  <section class="box box-side box-fill"><div class="box-head"><h2><i class="bi bi-grid-3x3-gap-fill"></i> Kategori Berita</h2></div><div class="box-body kat-grid">
+      <!-- PHP: loop kategori dari database -->
+      <a href="berita.html" class="kat k0"><i class="bi bi-mortarboard-fill"></i><span>Akademik</span></a>
+      <a href="berita.html" class="kat k1"><i class="bi bi-trophy-fill"></i><span>Olahraga</span></a>
+      <a href="berita.html" class="kat k2"><i class="bi bi-calendar-event-fill"></i><span>Libur</span></a>
+      <a href="berita.html" class="kat k3"><i class="bi bi-book-half"></i><span>Ta'lim</span></a>
+      <a href="berita.html" class="kat k4"><i class="bi bi-calendar2-event-fill"></i><span>Event</span></a>
+      <a href="berita.html" class="kat k5"><i class="bi bi-buildings-fill"></i><span>Pembangunan</span></a>
+      <a href="berita.html" class="kat k0"><i class="bi bi-megaphone-fill"></i><span>Pengumuman</span></a>
+      
+    </div></section>
+</div></div>
+</main>
+
+<footer>
+  <div class="container-xl">
+    <div class="row g-4 foot-main">
+      <div class="col-lg-4">
+        <a href="beranda.html" class="brand"><span class="brand-ico"><svg class="logo-mark" viewBox="0 0 40 48" aria-hidden="true"><path fill="currentColor" d="M20 0C24 12 38 18 38 31a18 17 0 0 1-36 0C2 22 9 17 12 11c1 6 3 8 6 9C15 12 17 5 20 0z"/><path class="logo-in" d="M20 22c5 6 9 9 9 14a9 9 0 0 1-18 0c0-5 4-8 9-14z"/></svg></span><span><b>Tanwir<em>News</em></b><small>Berita • Informasi • Inspirasi</small></span></a>
+        <p class="foot-about">Media berita resmi Pondok Pesantren Tanwirus Sunnah, menyajikan informasi terkini dan inspiratif untuk seluruh santri, alumni, dan masyarakat.</p>
+        <div class="social big"><a href="https://www.youtube.com/@ponpestanwirussunnah" aria-label="youtube"><i class="bi bi-youtube"></i></a><a href="https://www.instagram.com/ponpes_tanwirussunnah/" aria-label="instagram"><i class="bi bi-instagram"></i></a><a href="https://www.facebook.com/ponpes.tanwirussunnah.7" aria-label="facebook"><i class="bi bi-facebook"></i></a></div>
+      </div>
+      <div class="col-6 col-lg-2 offset-lg-1"><h3>Kategori</h3>
+        <ul class="foot-list"><!-- PHP: loop kategori --><li><a href="berita.html">Akademik</a></li><li><a href="berita.html">Olahraga</a></li><li><a href="berita.html">Libur</a></li><li><a href="berita.html">Ta'lim</a></li><li><a href="berita.html">Event</a></li><li><a href="berita.html">Pembangunan</a></li><li><a href="berita.html">Pengumuman</a></li><li><a href="galeri-foto.html">Galeri Foto</a></li></ul></div>
+      <div class="col-6 col-lg-2"><h3>Layanan Kami</h3>
+        <ul class="foot-list"><li><a href="tentang-kami.html">Tentang Kami</a></li><li><a href="pedoman-redaksi.html">Pedoman Redaksi</a></li><li><a href="kebijakan-privasi.html">Kebijakan Privasi</a></li><li><a href="hubungi-kami.html">Hubungi Kami</a></li></ul></div>
+      <div class="col-lg-3"><h3>Pondok Pesantren</h3>
+        <ul class="foot-contact">
+          <li><i class="bi bi-geo-alt-fill"></i><span>Pondok Pesantren Tanwirussunnah Gowa, Jl. Hamzah dg tompo, dusun balang-balang, kel Borong loe kec. Bontomarannu, Kab Gowa, Sul-Sel</span></li>
+          <li><i class="bi bi-envelope-fill"></i><span>redaksi@tanwirnews.com</span></li>
+          <li><i class="bi bi-globe"></i><span>tanwirussunnah.sch.id</span></li>
+        </ul></div>
+    </div>
+  </div>
+  <div class="foot-bottom"><div class="container-xl d-flex flex-wrap justify-content-between gap-2">
+    <small>© 2026 TanwirNews. Semua Hak Cipta Dilindungi.</small>
+    <small>Bersama Membangun Generasi Berilmu dan Berakhlak Mulia <i class="bi bi-heart-fill"></i></small>
+  </div></div>
+</footer>
+
+<script src="theme.js"></script>
+</body>
+</html>

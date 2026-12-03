@@ -1,23 +1,13 @@
 <?php
-require "includes/auth.php";                 // pinjam penjaga pintu
-
-if (sudah_login()) {                         // kalau sudah punya gelang, tidak perlu login lagi
-    header("Location: index.php");
-    exit;
-}
-
-$pesan_error = '';                           // ambil pesan error dari proses_login.php (kalau ada)
-if (isset($_SESSION['pesan_error'])) {
-    $pesan_error = $_SESSION['pesan_error'];
-    unset($_SESSION['pesan_error']);         // hapus supaya pesan hanya tampil sekali
-}
+require "includes/auth.php";   // pinjam penjaga pintu (sekaligus menyalakan session)
+wajib_login();                 // belum punya gelang? langsung diusir ke login.php
 ?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Dashboard - TanwirNews</title>
+    <title>Kontak Pengembang & Redaksi - TanwirNews</title>
     <!-- Google Fonts: Plus Jakarta Sans & Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -30,83 +20,414 @@ if (isset($_SESSION['pesan_error'])) {
 <body>
 
     <!-- ==========================================
-         HALAMAN LOGIN ADMIN (SIMULASI ALUR FLOWCHART)
-         Catatan Backend: Ganti form action ke proses_login.php
+         ADMIN SHELL UTAMA
          ========================================== -->
-    <div id="login-screen" style="display: flex;">
-        <div class="login-card">
-            <div class="login-header">
-                <div class="login-logo-box">
+    <div id="admin-app" class="app-wrapper">
+        <!-- Mobile Sidebar Overlay -->
+        <div id="sidebar-overlay" class="sidebar-overlay" onclick="toggleSidebar(false)"></div>
+
+        <!-- SIDEBAR -->
+        <aside id="sidebar" class="sidebar">
+            <div class="sidebar-brand">
+                <div class="brand-icon">
                     <i class="fa-solid fa-fire-flame-curved"></i>
                 </div>
-                <div class="login-brand-text">
+                <div class="brand-info">
                     <h1>TanwirNews</h1>
-                    <span>Portal Berita & Informasi Pondok</span>
+                    <span>Berita • Informasi • Inspirasi</span>
                 </div>
             </div>
-            <div class="login-body">
-                <h2>Login Administrator</h2>
-                <p>Silakan masuk menggunakan akun pengelola yang terdaftar untuk mengakses Dashboard Admin.</p>
-                
-<div id="login-alert" class="login-alert <?php if ($pesan_error !== '') echo 'show'; ?>">
-    <i class="fa-solid fa-circle-exclamation"></i>
-    <span><?php echo htmlspecialchars($pesan_error); ?></span>
-</div>
 
-                <!-- Form Login dengan atribut name siap untuk PHP $_POST -->
-                <form id="admin-login-form" action="proses_login.php" method="POST" novalidate>
-                    <!-- Placeholder CSRF Token untuk Backend 1 -->
-                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(buat_csrf_token()); ?>">
+            <nav class="sidebar-menu">
+                <button class="nav-item" data-target="page-dashboard" onclick="navigateTo('page-dashboard', this)">
+                    <span class="nav-left"><i class="fa-solid fa-house"></i> Dashboard</span>
+                </button>
 
-                    <div class="form-group">
-                        <label class="form-label" for="login_username">Username / Email <span class="req">*</span></label>
-                        <input type="text" id="login_username" name="username" class="form-control" placeholder="Masukkan username admin..." required>
+                <!-- Kelola Berita + Submenu -->
+                <div>
+                    <button class="nav-item" id="btn-menu-berita" onclick="toggleSubmenu('submenu-berita', this)">
+                        <span class="nav-left"><i class="fa-solid fa-newspaper"></i> Kelola Berita</span>
+                        <i class="fa-solid fa-chevron-down chevron"></i>
+                    </button>
+                    <div id="submenu-berita" class="submenu">
+                        <button class="submenu-item" data-target="page-berita" onclick="navigateTo('page-berita', this)">
+                            <i class="fa-solid fa-circle-dot"></i> Daftar Berita
+                        </button>
+                        <button class="submenu-item" data-target="page-form-berita" onclick="bukaFormBerita()">
+                            <i class="fa-solid fa-circle-dot"></i> Tambah Berita Baru
+                        </button>
                     </div>
+                </div>
 
-                    <div class="form-group">
-                        <label class="form-label" for="login_password">Password <span class="req">*</span></label>
-                        <div style="position: relative;">
-                            <input type="password" id="login_password" name="password" class="form-control" placeholder="Masukkan password..." required style="padding-right: 40px;">
-                            <button type="button" id="toggle-login-pass" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--text-muted); cursor: pointer;">
-                                <i class="fa-regular fa-eye"></i>
+                <button class="nav-item" data-target="page-kategori" onclick="navigateTo('page-kategori', this)">
+                    <span class="nav-left"><i class="fa-solid fa-folder-open"></i> Kelola Kategori</span>
+                </button>
+
+                <button class="nav-item" data-target="page-komentar" onclick="navigateTo('page-komentar', this)">
+                    <span class="nav-left"><i class="fa-solid fa-comments"></i> Komentar</span>
+                    <span class="nav-badge" id="sidebar-komentar-badge">0</span>
+                </button>
+
+                <button class="nav-item" data-target="page-galeri" onclick="navigateTo('page-galeri', this)">
+                    <span class="nav-left"><i class="fa-solid fa-images"></i> Galeri Foto</span>
+                </button>
+
+                <button class="nav-item" data-target="page-pengumuman" onclick="navigateTo('page-pengumuman', this)">
+                    <span class="nav-left"><i class="fa-solid fa-bullhorn"></i> Pengumuman</span>
+                </button>
+
+                <button class="nav-item" data-target="page-jadwal" onclick="navigateTo('page-jadwal', this)">
+                    <span class="nav-left"><i class="fa-solid fa-calendar-days"></i> Jadwal Publikasi</span>
+                </button>
+
+                <!-- Manajemen Akun + Submenu -->
+                <div>
+                    <button class="nav-item" onclick="toggleSubmenu('submenu-akun', this)">
+                        <span class="nav-left"><i class="fa-solid fa-user-gear"></i> Manajemen Akun</span>
+                        <i class="fa-solid fa-chevron-down chevron"></i>
+                    </button>
+                    <div id="submenu-akun" class="submenu">
+                        <button class="submenu-item" data-target="page-akun" onclick="navigateTo('page-akun', this)">
+                            <i class="fa-solid fa-circle-dot"></i> Daftar Admin
+                        </button>
+                        <button class="submenu-item" onclick="bukaModalAdmin()">
+                            <i class="fa-solid fa-circle-dot"></i> Tambah Akun Admin
+                        </button>
+                    </div>
+                </div>
+
+                <button class="nav-item" data-target="page-riwayat" onclick="navigateTo('page-riwayat', this)">
+                    <span class="nav-left"><i class="fa-solid fa-clock-rotate-left"></i> Riwayat Aktivitas</span>
+                </button>
+
+                <button class="nav-item" data-target="page-backup" onclick="navigateTo('page-backup', this)">
+                    <span class="nav-left"><i class="fa-solid fa-database"></i> Backup Database</span>
+                </button>
+
+                <!-- Pengaturan + Submenu -->
+                <div>
+                    <button class="nav-item" onclick="toggleSubmenu('submenu-pengaturan', this)">
+                        <span class="nav-left"><i class="fa-solid fa-gear"></i> Pengaturan</span>
+                        <i class="fa-solid fa-chevron-down chevron"></i>
+                    </button>
+                    <div id="submenu-pengaturan" class="submenu">
+                        <button class="submenu-item" data-target="page-pengaturan" onclick="navigateTo('page-pengaturan', this)">
+                            <i class="fa-solid fa-circle-dot"></i> Identitas Portal
+                        </button>
+                    </div>
+                </div>
+
+                <button class="nav-item" data-target="page-password" onclick="navigateTo('page-password', this)">
+                    <span class="nav-left"><i class="fa-solid fa-lock"></i> Ganti Password</span>
+                </button>
+
+                <button class="nav-item" onclick="bukaModalLogout()" style="margin-top: 6px; color: #FFD6D6;">
+                    <span class="nav-left"><i class="fa-solid fa-right-from-bracket"></i> Logout</span>
+                </button>
+            </nav>
+
+            <!-- Siluet Masjid di Dasar Sidebar -->
+            <div class="sidebar-mosque-art" aria-hidden="true">
+                <svg viewBox="0 0 300 120" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+                    <!-- Menara Kiri -->
+                    <rect x="28" y="34" width="12" height="86" fill="#000000"/>
+                    <path d="M26 34 L34 14 L42 34 Z" fill="#000000"/>
+                    <circle cx="34" cy="11" r="2.5" fill="#000000"/>
+                    <rect x="25" y="54" width="18" height="3" fill="#000000"/>
+                    <rect x="25" y="78" width="18" height="3" fill="#000000"/>
+                    <!-- Kubah Kiri Kecil -->
+                    <path d="M55 72 C55 52, 95 52, 95 72 Z" fill="#000000"/>
+                    <rect x="52" y="72" width="46" height="48" fill="#000000"/>
+                    <!-- Kubah Utama Tengah -->
+                    <path d="M100 66 C100 22, 200 22, 200 66 Z" fill="#000000"/>
+                    <rect x="148" y="12" width="4" height="14" fill="#000000"/>
+                    <circle cx="150" cy="10" r="3.5" fill="#000000"/>
+                    <rect x="94" y="66" width="112" height="54" fill="#000000"/>
+                    <!-- Kubah Kanan Kecil -->
+                    <path d="M205 72 C205 52, 245 52, 245 72 Z" fill="#000000"/>
+                    <rect x="202" y="72" width="46" height="48" fill="#000000"/>
+                    <!-- Menara Kanan -->
+                    <rect x="260" y="34" width="12" height="86" fill="#000000"/>
+                    <path d="M258 34 L266 14 L274 34 Z" fill="#000000"/>
+                    <circle cx="266" cy="11" r="2.5" fill="#000000"/>
+                    <rect x="257" y="54" width="18" height="3" fill="#000000"/>
+                    <rect x="257" y="78" width="18" height="3" fill="#000000"/>
+                    <!-- Pintu Lengkungan Utama -->
+                    <path d="M136 120 L136 92 C136 80, 164 80, 164 92 L164 120 Z" fill="#680000"/>
+                    <path d="M68 120 L68 98 C68 90, 82 90, 82 98 L82 120 Z" fill="#680000"/>
+                    <path d="M218 120 L218 98 C218 90, 232 90, 232 98 L232 120 Z" fill="#680000"/>
+                </svg>
+            </div>
+        </aside>
+
+        <!-- MAIN WORKSPACE -->
+        <div class="main-area">
+            <!-- TOP NAVBAR -->
+            <header class="topbar">
+                <div class="topbar-left">
+                    <button class="hamburger-btn" id="hamburger-btn" aria-label="Buka Menu" onclick="toggleSidebar(true)">
+                        <i class="fa-solid fa-bars"></i>
+                    </button>
+                    <form class="global-search" onsubmit="handleGlobalSearch(event)">
+                        <input type="text" id="global-search-input" placeholder="Cari berita, kategori, atau penulis..." autocomplete="off">
+                        <button type="submit" aria-label="Cari"><i class="fa-solid fa-magnifying-glass"></i></button>
+                    </form>
+                </div>
+
+                <div class="topbar-right">
+                    <!-- Notifikasi -->
+                    <button class="notif-btn" title="Notifikasi Sistem" onclick="showToast('Tidak ada notifikasi baru dari server.', 'info')">
+                        <i class="fa-regular fa-bell"></i>
+                        <span class="notif-badge" id="topbar-notif-badge">0</span>
+                    </button>
+
+                    <!-- Profil Admin -->
+                    <div class="profile-dropdown-wrap">
+                        <div class="profile-trigger" onclick="toggleProfileDropdown()">
+                            <div class="profile-avatar">
+                                <i class="fa-solid fa-user-tie"></i>
+                            </div>
+                            <div class="profile-meta">
+                                <div class="name">Admin <i class="fa-solid fa-chevron-down" style="font-size: 10px; margin-left: 2px;"></i></div>
+                                <div class="role">Super Admin</div>
+                            </div>
+                        </div>
+
+                        <div id="profile-dropdown" class="dropdown-menu">
+                            <button onclick="navigateTo('page-akun'); toggleProfileDropdown();">
+                                <i class="fa-solid fa-user-shield"></i> Profil & Akun
+                            </button>
+                            <button onclick="navigateTo('page-password'); toggleProfileDropdown();">
+                                <i class="fa-solid fa-key"></i> Ganti Password
+                            </button>
+                            <div class="dropdown-divider"></div>
+                            <button class="danger" onclick="toggleProfileDropdown(); bukaModalLogout();">
+                                <i class="fa-solid fa-right-from-bracket"></i> Logout
                             </button>
                         </div>
                     </div>
-
-                    <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center; padding: 12px; font-size: 14px; margin-top: 8px;">
-                        <i class="fa-solid fa-right-to-bracket"></i> Masuk ke Dashboard
-                    </button>
-                </form>
-
-                <div class="login-footer-note">
-                    <span> TanwirNews XII </span>
-
                 </div>
+            </header>
+
+            <!-- CONTENT BODY -->
+            <main class="content-body">
+
+                <!-- ==========================================
+                     HALAMAN KONTAK & DUKUNGAN TEKNIS
+                     ========================================== -->
+                <section id="page-kontak" class="page-section active">
+                    <div class="page-header-row">
+                        <div class="page-title-box">
+                            <h2>Kontak Redaksi &amp; Dukungan Teknis</h2>
+                            <p>Hubungi tim redaksi portal pondok atau tim pengembang sistem jika mengalami kendala teknis.</p>
+                        </div>
+                        <button class="btn btn-outline" onclick="navigateTo('page-dashboard')">
+                            <i class="fa-solid fa-arrow-left"></i> Kembali ke Dashboard
+                        </button>
+                    </div>
+
+                    <div class="two-col-crud">
+                        <!-- Informasi Kontak -->
+                        <div class="card">
+                            <div class="card-header-red">
+                                <div class="title">
+                                    <i class="fa-solid fa-address-book"></i>
+                                    <span>Informasi Kontak Resmi</span>
+                                </div>
+                            </div>
+                            <div class="card-body" style="display: flex; flex-direction: column; gap: 16px; font-size: 13.5px; color: #334155;">
+                                <div style="display: flex; gap: 12px; align-items: flex-start;">
+                                    <div class="stat-icon" style="width: 38px; height: 38px; border-radius: 8px; background: #FEE2E2; color: var(--primary-red); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                                        <i class="fa-solid fa-mosque"></i>
+                                    </div>
+                                    <div>
+                                        <div style="font-weight: 700; color: var(--text-dark);">Sekretariat Redaksi TanwirNews</div>
+                                        <div style="color: var(--text-muted);">Kompleks Pondok Pesantren &amp; Pusat Informasi</div>
+                                    </div>
+                                </div>
+
+                                <div style="display: flex; gap: 12px; align-items: flex-start;">
+                                    <div class="stat-icon" style="width: 38px; height: 38px; border-radius: 8px; background: #DBEAFE; color: #2563EB; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                                        <i class="fa-solid fa-envelope"></i>
+                                    </div>
+                                    <div>
+                                        <div style="font-weight: 700; color: var(--text-dark);">Email Dukungan</div>
+                                        <div style="color: var(--text-muted);">tanwirsekolah2022@gmail.com</div>
+                                    </div>
+                                </div>
+
+                                <div style="display: flex; gap: 12px; align-items: flex-start;">
+                                    <div class="stat-icon" style="width: 38px; height: 38px; border-radius: 8px; background: #DCFCE7; color: #16A34A; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                                        <i class="fa-brands fa-whatsapp"></i>
+                                    </div>
+                                    <div>
+                                        <div style="font-weight: 700; color: var(--text-dark);">WhatsApp Tim Teknis (XII PPLG)</div>
+                                        <div style="color: var(--text-muted);">+62 813-5621-040 (Senin - Sabtu, 08.00 - 16.00 WITA)</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Form Kirim Pesan / Laporan Kendala -->
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="card-title">
+                                    <i class="fa-solid fa-paper-plane"></i>
+                                    <span>Kirim Pesan atau Laporan Kendala</span>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <form id="form-kontak-bantuan" onsubmit="event.preventDefault(); showToast('Pesan berhasil dikirim ke Tim Pengembang TanwirNews.', 'success'); this.reset();">
+                                    <div class="form-group">
+                                        <label class="form-label" for="kontak_nama">Nama Pengirim <span class="req">*</span></label>
+                                        <input type="text" id="kontak_nama" class="form-control" placeholder="Nama lengkap admin / staf..." required>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label class="form-label" for="kontak_kategori">Topik Pesan <span class="req">*</span></label>
+                                        <select id="kontak_kategori" class="form-control" required>
+                                            <option value="teknis">Kendala Teknis Dashboard</option>
+                                            <option value="akun">Reset Akun &amp; Hak Akses</option>
+                                            <option value="redaksi">Koordinasi Publikasi Berita</option>
+                                            <option value="lainnya">Saran &amp; Masukan Fitur</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label class="form-label" for="kontak_pesan">Detail Pesan <span class="req">*</span></label>
+                                        <textarea id="kontak_pesan" class="form-control" style="min-height: 120px;" placeholder="Jelaskan kendala atau pertanyaan Anda secara rinci..." required></textarea>
+                                    </div>
+
+                                    <button type="submit" class="btn btn-primary">
+                                        <i class="fa-solid fa-paper-plane"></i> Kirim Pesan
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+</main>
+
+            <!-- FOOTER MARUN GELAP -->
+            <footer class="admin-footer">
+                <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
+                <div class="footer-links">
+                    <a href="tentang.php">Tentang</a>
+                    <a href="bantuan.php">Bantuan</a>
+                    <a href="keamanan.php">Keamanan</a>
+                    <a href="kontak.php">Kontak</a>
+                </div>
+            </footer>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         MODAL 1: PREVIEW BERITA SEBELUM PUBLIKASI
+         ========================================== -->
+    <div id="modal-preview" class="modal-backdrop">
+        <div class="modal-box" style="max-width: 680px;">
+            <div class="modal-header">
+                <h3><i class="fa-regular fa-eye" style="color: var(--primary-red); margin-right: 6px;"></i> Preview Tampilan Pengunjung</h3>
+                <button class="modal-close" onclick="tutupModal('modal-preview')">&times;</button>
             </div>
+            <div class="modal-body">
+                <div style="margin-bottom: 10px; display: flex; gap: 8px; align-items: center;">
+                    <span id="prev-status-badge" class="badge badge-draft">Draft</span>
+                    <span id="prev-kategori" style="font-size: 12px; font-weight: 600; color: var(--primary-red);">Kategori Umum</span>
+                    <span style="font-size: 12px; color: var(--text-muted);">&bull; Admin TanwirNews</span>
+                </div>
+                <h2 id="prev-judul" style="font-size: 20px; margin-bottom: 12px; line-height: 1.35;">Judul Berita Akan Tampil di Sini</h2>
+                <div id="prev-img-container" style="display: none; margin-bottom: 14px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border-color);">
+                    <img id="prev-img" src="" alt="Preview" style="width: 100%; max-height: 280px; object-fit: cover;">
+                </div>
+                <div id="prev-isi" style="font-size: 14px; line-height: 1.7; color: #334155; white-space: pre-line;">Isi berita belum ditulis...</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="tutupModal('modal-preview')">Tutup Preview</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         MODAL 2: KONFIRMASI LOGOUT
+         ========================================== -->
+    <div id="modal-logout" class="modal-backdrop">
+        <div class="modal-box" style="max-width: 400px;">
+            <div class="modal-header">
+                <h3>Konfirmasi Logout</h3>
+                <button class="modal-close" onclick="tutupModal('modal-logout')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p style="font-size: 13.5px; color: var(--text-muted); line-height: 1.5;">
+                    Apakah Anda yakin ingin keluar dari sesi Dashboard Admin TanwirNews? Session aktif akan dihapus.
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="tutupModal('modal-logout')">Batal</button>
+                <button type="button" class="btn btn-primary" onclick="prosesLogout()">
+                    <i class="fa-solid fa-right-from-bracket"></i> Ya, Logout
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         MODAL 3: TAMBAH AKUN ADMIN
+         ========================================== -->
+    <div id="modal-admin" class="modal-backdrop">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3>Tambah Akun Admin</h3>
+                <button class="modal-close" onclick="tutupModal('modal-admin')">&times;</button>
+            </div>
+            <form action="proses_admin.php" method="POST" onsubmit="event.preventDefault(); tutupModal('modal-admin'); showToast('Form siap dikirim ke Backend (tabel users).', 'success');">
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="form-label">Nama Lengkap <span class="req">*</span></label>
+                        <input type="text" name="full_name" class="form-control" placeholder="Nama pengelola..." required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Username <span class="req">*</span></label>
+                        <input type="text" name="username" class="form-control" placeholder="Username login..." required>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label class="form-label">Password Awal <span class="req">*</span></label>
+                        <input type="password" name="password" class="form-control" placeholder="Password..." required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline" onclick="tutupModal('modal-admin')">Batal</button>
+                    <button type="submit" class="btn btn-primary">Simpan Akun</button>
+                </div>
+            </form>
         </div>
     </div>
 
     <!-- TOAST CONTAINER -->
     <div id="toast-container" class="toast-container"></div>
 
-    <!-- ==========================================
+        <!-- ==========================================
          JAVASCRIPT INTERAKTIVITAS & VALIDASI FRONTEND 2
          ========================================== -->
     <script>
         const PAGE_ROUTES = {
             'page-dashboard': 'index.php',
-            'page-berita': 'berita.html',
-            'page-form-berita': 'form-berita.html',
-            'page-kategori': 'kategori.html',
-            'page-komentar': 'komentar.html',
-            'page-galeri': 'galeri.html',
-            'page-pengumuman': 'pengumuman.html',
-            'page-jadwal': 'jadwal.html',
-            'page-akun': 'akun.html',
-            'page-riwayat': 'riwayat.html',
-            'page-backup': 'backup.html',
-            'page-pengaturan': 'pengaturan.html',
-            'page-password': 'password.php'
+            'page-berita': 'berita.php',
+            'page-form-berita': 'form-berita.php',
+            'page-kategori': 'kategori.php',
+            'page-komentar': 'komentar.php',
+            'page-galeri': 'galeri.php',
+            'page-pengumuman': 'pengumuman.php',
+            'page-jadwal': 'jadwal.php',
+            'page-akun': 'akun.php',
+            'page-riwayat': 'riwayat.php',
+            'page-backup': 'backup.php',
+            'page-pengaturan': 'pengaturan.php',
+            'page-password': 'password.php',
+            'page-tentang': 'tentang.php',
+            'page-bantuan': 'bantuan.php',
+            'page-keamanan': 'keamanan.php',
+            'page-kontak': 'kontak.php'
         };
 
         // 1. Live Tanggal & Waktu WITA pada Header Dashboard
@@ -190,18 +511,19 @@ if (isset($_SESSION['pesan_error'])) {
 
         const adminLoginForm = document.getElementById('admin-login-form');
         if (adminLoginForm) {
-        adminLoginForm.addEventListener('submit', function(e) {
-    const user = document.getElementById('login_username').value.trim();
-    const pass = document.getElementById('login_password').value.trim();
-    const alertBox = document.getElementById('login-alert');
+            adminLoginForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                const user = document.getElementById('login_username').value.trim();
+                const pass = document.getElementById('login_password').value.trim();
+                const alertBox = document.getElementById('login-alert');
 
-    if (!user || !pass) {
-        e.preventDefault();   // tahan form HANYA kalau ada kolom kosong
-        alertBox.querySelector('span').textContent = 'Username dan password wajib diisi!';
-        alertBox.classList.add('show');
-    }
-    // kalau terisi semua: biarkan form terkirim ke proses_login.php
-});
+                if (!user || !pass) {
+                    alertBox.classList.add('show');
+                    return;
+                }
+                alertBox.classList.remove('show');
+                masukDashboardLangsung();
+            });
         }
 
         function masukDashboardLangsung() {
@@ -220,7 +542,7 @@ if (isset($_SESSION['pesan_error'])) {
 
         // 7. Buka Form Berita & Auto-Slug
         function bukaFormBerita() {
-            window.location.href = 'form-berita.html';
+            window.location.href = 'form-berita.php';
         }
 
         const judulBeritaInput = document.getElementById('judul_berita');
@@ -425,7 +747,7 @@ if (isset($_SESSION['pesan_error'])) {
             e.preventDefault();
             const q = document.getElementById('global-search-input').value.trim();
             if (!q) return;
-            window.location.href = 'berita.html';
+            window.location.href = 'berita.php';
         }
 
         function showToast(message, type = 'info') {

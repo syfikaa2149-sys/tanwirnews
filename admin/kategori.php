@@ -1,6 +1,47 @@
 <?php
-require "includes/auth.php";   // pinjam penjaga pintu (sekaligus menyalakan session)
-wajib_login();                 // belum punya gelang? langsung diusir ke login.php
+require "includes/config.php"; // koneksi database -> $koneksi
+require "includes/auth.php";   // penjaga pintu (sekaligus menyalakan session)
+wajib_login();                 // belum login? langsung diusir ke login.php
+
+// Jumlah komentar yang menunggu moderasi (untuk badge sidebar & lonceng)
+require_once "includes/badge.php";
+$komentar_menunggu = hitung_komentar_menunggu($koneksi);
+
+// ------------------------------------------------------------
+// BACKEND 2: data untuk halaman Kelola Kategori
+// ------------------------------------------------------------
+
+// 1. Token CSRF untuk form (dicek ulang di proses-kategori.php)
+//    Nama fungsi harus sama dengan yang dibuat Backend 1 di includes/auth.php
+if (!function_exists('buat_csrf_token')) {
+    die("Fungsi buat_csrf_token() belum ada di includes/auth.php. Samakan namanya dengan milik Backend 1.");
+}
+$csrf_token = buat_csrf_token();
+
+// 2. Pesan flash dari proses-kategori.php (tampil sekali, lalu dihapus)
+$pesan_sukses = isset($_SESSION['pesan_sukses']) ? $_SESSION['pesan_sukses'] : '';
+$pesan_error  = isset($_SESSION['pesan_error'])  ? $_SESSION['pesan_error']  : '';
+unset($_SESSION['pesan_sukses'], $_SESSION['pesan_error']);
+
+// 3. Ambil semua kategori + jumlah berita di tiap kategori
+$sql_kategori = "SELECT c.id, c.name, c.slug, c.description, COUNT(n.id) AS jumlah_berita
+                 FROM categories c
+                 LEFT JOIN news n ON n.category_id = c.id
+                 GROUP BY c.id, c.name, c.slug, c.description
+                 ORDER BY c.name ASC";
+$hasil_kategori = mysqli_query($koneksi, $sql_kategori);
+
+$daftar_kategori = [];
+if ($hasil_kategori) {
+    while ($row = mysqli_fetch_assoc($hasil_kategori)) {
+        $daftar_kategori[] = $row;
+    }
+}
+
+// Fungsi kecil untuk mencegah XSS saat menampilkan data
+function h($teks) {
+    return htmlspecialchars((string) $teks, ENT_QUOTES, 'UTF-8');
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -65,7 +106,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
 
                 <button class="nav-item" data-target="page-komentar" onclick="navigateTo('page-komentar', this)">
                     <span class="nav-left"><i class="fa-solid fa-comments"></i> Komentar</span>
-                    <span class="nav-badge" id="sidebar-komentar-badge">0</span>
+                    <span class="nav-badge" id="sidebar-komentar-badge"><?= (int) $komentar_menunggu ?></span>
                 </button>
 
                 <button class="nav-item" data-target="page-galeri" onclick="navigateTo('page-galeri', this)">
@@ -178,7 +219,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                     <!-- Notifikasi -->
                     <button class="notif-btn" title="Notifikasi Sistem" onclick="showToast('Tidak ada notifikasi baru dari server.', 'info')">
                         <i class="fa-regular fa-bell"></i>
-                        <span class="notif-badge" id="topbar-notif-badge">0</span>
+                        <span class="notif-badge" id="topbar-notif-badge"><?= (int) $komentar_menunggu ?></span>
                     </button>
 
                     <!-- Profil Admin -->
@@ -233,23 +274,27 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                                 </div>
                             </div>
                             <div class="card-body">
-                                <form id="form-kelola-kategori" action="proses_kategori.php" method="POST" novalidate>
-                                    <input type="hidden" name="csrf_token" value="TOKEN_CSRF_KATEGORI">
+                                <form id="form-kelola-kategori" action="proses-kategori.php" method="POST" novalidate>
+                                    <input type="hidden" name="csrf_token" value="<?= h($csrf_token) ?>">
+                                    <input type="hidden" name="aksi" value="simpan">
                                     <input type="hidden" name="category_id" id="input-category-id" value="">
 
                                     <div class="form-group">
                                         <label class="form-label" for="nama_kategori">Nama Kategori <span class="req">*</span></label>
-                                        <input type="text" id="nama_kategori" name="name" class="form-control" placeholder="Contoh: Kajian, Pengumuman, Prestasi..." required>
+                                        <input type="text" id="nama_kategori" name="name" class="form-control" placeholder="Contoh: Kajian, Pengumuman, Prestasi..." maxlength="80" required>
                                         <div class="error-text" id="err-kategori-nama">Nama kategori wajib diisi.</div>
                                     </div>
 
                                     <div class="form-group">
                                         <label class="form-label" for="deskripsi_kategori">Deskripsi Singkat</label>
-                                        <textarea id="deskripsi_kategori" name="description" class="form-control" style="min-height: 95px;" placeholder="Keterangan singkat mengenai kategori ini..."></textarea>
+                                        <textarea id="deskripsi_kategori" name="description" class="form-control" style="min-height: 95px;" maxlength="255" placeholder="Keterangan singkat mengenai kategori ini..."></textarea>
                                     </div>
 
                                     <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center;">
                                         <i class="fa-solid fa-save"></i> Simpan Kategori
+                                    </button>
+                                    <button type="button" id="btn-batal-edit" class="btn btn-outline" style="width: 100%; justify-content: center; margin-top: 8px; display: none;" onclick="batalEditKategori()">
+                                        <i class="fa-solid fa-xmark"></i> Batal Ubah
                                     </button>
                                 </form>
                             </div>
@@ -275,6 +320,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                                         </tr>
                                     </thead>
                                     <tbody>
+                                        <?php if (empty($daftar_kategori)): ?>
                                         <tr>
                                             <td colspan="5">
                                                 <div class="empty-state">
@@ -284,6 +330,41 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                                                 </div>
                                             </td>
                                         </tr>
+                                        <?php else: ?>
+                                        <?php foreach ($daftar_kategori as $i => $k): ?>
+                                        <tr>
+                                            <td><?= $i + 1 ?></td>
+                                            <td>
+                                                <strong><?= h($k['name']) ?></strong>
+                                                <?php if ($k['description'] !== null && $k['description'] !== ''): ?>
+                                                <div style="font-size: 12px; color: var(--text-muted);"><?= h($k['description']) ?></div>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td><code><?= h($k['slug']) ?></code></td>
+                                            <td><?= (int) $k['jumlah_berita'] ?> berita</td>
+                                            <td style="text-align: center; white-space: nowrap;">
+                                                <button type="button" class="btn btn-outline" title="Ubah kategori"
+                                                        data-id="<?= (int) $k['id'] ?>"
+                                                        data-name="<?= h($k['name']) ?>"
+                                                        data-description="<?= h($k['description']) ?>"
+                                                        onclick="editKategori(this)">
+                                                    <i class="fa-solid fa-pen"></i>
+                                                </button>
+                                                <form action="proses-kategori.php" method="POST" style="display: inline;"
+                                                      onsubmit="return confirm('Hapus kategori ini? Tindakan tidak bisa dibatalkan.');">
+                                                    <input type="hidden" name="csrf_token" value="<?= h($csrf_token) ?>">
+                                                    <input type="hidden" name="aksi" value="hapus">
+                                                    <input type="hidden" name="category_id" value="<?= (int) $k['id'] ?>">
+                                                    <button type="submit" class="btn btn-outline" style="color: #B91C1C;"
+                                                            title="<?= (int) $k['jumlah_berita'] > 0 ? 'Tidak bisa dihapus: masih dipakai berita' : 'Hapus kategori' ?>"
+                                                            <?= (int) $k['jumlah_berita'] > 0 ? 'disabled' : '' ?>>
+                                                        <i class="fa-solid fa-trash"></i>
+                                                    </button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                        <?php endforeach; ?>
+                                        <?php endif; ?>
                                     </tbody>
                                 </table>
                             </div>
@@ -294,15 +375,15 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             </main>
 
             <!-- FOOTER MARUN GELAP -->
-            <footer class="admin-footer">
-                <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
-<div class="footer-links">
-    <a href="tentang.php">Tentang</a>
-    <a href="bantuan.php">Bantuan</a>
-    <a href="keamanan.php">Keamanan</a>
-    <a href="kontak.php">Kontak</a>
-</div>
-            </footer>
+<footer class="admin-footer">
+    <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
+    <div class="footer-links">
+        <a href="tentang.php">Tentang</a>
+        <a href="bantuan.php">Bantuan</a>
+        <a href="keamanan.php">Keamanan</a>
+        <a href="kontak.php">Kontak</a>
+    </div>
+</footer>
         </div>
     </div>
 
@@ -671,18 +752,36 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
         const formKelolaKategori = document.getElementById('form-kelola-kategori');
         if (formKelolaKategori) {
             formKelolaKategori.addEventListener('submit', function(e) {
-                e.preventDefault();
                 const nama = document.getElementById('nama_kategori');
                 if (!nama.value.trim()) {
+                    e.preventDefault(); // hanya dihentikan kalau tidak valid
                     nama.classList.add('is-invalid');
                     document.getElementById('err-kategori-nama').classList.add('show');
                     return;
                 }
                 nama.classList.remove('is-invalid');
                 document.getElementById('err-kategori-nama').classList.remove('show');
-                showToast('Validasi Kategori lolos! Siap disimpan ke tabel categories.', 'success');
-                this.reset();
+                // valid -> form dikirim ke proses-kategori.php, validasi akhir tetap di server
             });
+        }
+
+        // Isi form dengan data kategori yang akan diubah
+        function editKategori(btn) {
+            document.getElementById('input-category-id').value = btn.dataset.id;
+            document.getElementById('nama_kategori').value = btn.dataset.name;
+            document.getElementById('deskripsi_kategori').value = btn.dataset.description;
+            document.getElementById('form-kategori-title').textContent = 'Ubah Kategori';
+            document.getElementById('btn-batal-edit').style.display = 'flex';
+            document.getElementById('nama_kategori').focus();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // Kembali ke mode tambah
+        function batalEditKategori() {
+            document.getElementById('form-kelola-kategori').reset();
+            document.getElementById('input-category-id').value = '';
+            document.getElementById('form-kategori-title').textContent = 'Tambah Kategori';
+            document.getElementById('btn-batal-edit').style.display = 'none';
         }
 
         const formGantiPassword = document.getElementById('form-ganti-password');
@@ -751,6 +850,14 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                 setTimeout(() => toast.remove(), 260);
             }, 3400);
         }
+
+        // 13. Pesan dari server (hasil proses-kategori.php)
+        <?php if ($pesan_sukses !== ''): ?>
+        showToast(<?= json_encode($pesan_sukses, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, 'success');
+        <?php endif; ?>
+        <?php if ($pesan_error !== ''): ?>
+        showToast(<?= json_encode($pesan_error, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, 'error');
+        <?php endif; ?>
     </script>
 </body>
 </html>

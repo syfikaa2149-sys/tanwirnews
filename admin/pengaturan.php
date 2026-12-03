@@ -7,7 +7,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Dashboard - TanwirNews</title>
+    <title>Kontak Pengembang & Redaksi - TanwirNews</title>
     <!-- Google Fonts: Plus Jakarta Sans & Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -106,12 +106,12 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
 
                 <!-- Pengaturan + Submenu -->
                 <div>
-                    <button class="nav-item active open" onclick="toggleSubmenu('submenu-pengaturan', this)">
+                    <button class="nav-item" onclick="toggleSubmenu('submenu-pengaturan', this)">
                         <span class="nav-left"><i class="fa-solid fa-gear"></i> Pengaturan</span>
                         <i class="fa-solid fa-chevron-down chevron"></i>
                     </button>
-                    <div id="submenu-pengaturan" class="submenu open">
-                        <button class="submenu-item active" data-target="page-pengaturan" onclick="navigateTo('page-pengaturan', this)">
+                    <div id="submenu-pengaturan" class="submenu">
+                        <button class="submenu-item" data-target="page-pengaturan" onclick="navigateTo('page-pengaturan', this)">
                             <i class="fa-solid fa-circle-dot"></i> Identitas Portal
                         </button>
                     </div>
@@ -213,50 +213,110 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             <main class="content-body">
 
                 <!-- ==========================================
-                     VIEW 12: PENGATURAN PORTAL
+                     HALAMAN KONTAK & DUKUNGAN TEKNIS
                      ========================================== -->
-                <section id="page-pengaturan" class="page-section active">
+                <section id="page-kontak" class="page-section active">
                     <div class="page-header-row">
                         <div class="page-title-box">
-                            <h2>Pengaturan Portal</h2>
-                            <p>Konfigurasi identitas umum portal berita TanwirNews.</p>
+                            <h2>Kontak Redaksi &amp; Dukungan Teknis</h2>
+                            <p>Hubungi tim redaksi portal pondok atau tim pengembang sistem jika mengalami kendala teknis.</p>
                         </div>
+                        <button class="btn btn-outline" onclick="navigateTo('page-dashboard')">
+                            <i class="fa-solid fa-arrow-left"></i> Kembali ke Dashboard
+                        </button>
                     </div>
 
-                    <div class="card" style="max-width: 680px;">
-                        <div class="card-body">
-                            <form onsubmit="event.preventDefault(); showToast('Pengaturan portal siap disimpan ke Backend.', 'success');">
-                                <div class="form-group">
-                                    <label class="form-label">Nama Portal</label>
-                                    <input type="text" class="form-control" value="TanwirNews">
+                    <div class="two-col-crud">
+                        <!-- Informasi Kontak -->
+                        <div class="card">
+                            <div class="card-header-red">
+                                <div class="title">
+                                    <i class="fa-solid fa-address-book"></i>
+                                    <span>Informasi Kontak Resmi</span>
                                 </div>
-                                <div class="form-group">
-                                    <label class="form-label">Tagline / Slogan</label>
-                                    <input type="text" class="form-control" value="Berita • Informasi • Inspirasi">
+                            </div>
+                            <div class="card-body" style="display: flex; flex-direction: column; gap: 16px; font-size: 13.5px; color: #334155;">
+                                <div style="display: flex; gap: 12px; align-items: flex-start;">
+                                    <div class="stat-icon" style="width: 38px; height: 38px; border-radius: 8px; background: #FEE2E2; color: var(--primary-red); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                                        <i class="fa-solid fa-mosque"></i>
+                                    </div>
+                                    <div>
+                                        <div style="font-weight: 700; color: var(--text-dark);">Sekretariat Redaksi TanwirNews</div>
+                                        <div style="color: var(--text-muted);">Kompleks Pondok Pesantren &amp; Pusat Informasi</div>
+                                    </div>
                                 </div>
-                                <div class="form-group">
-                                    <label class="form-label">Jumlah Berita per Halaman (Pagination Publik)</label>
-                                    <input type="number" class="form-control" value="6" min="1" max="50">
+
+                                <div style="display: flex; gap: 12px; align-items: flex-start;">
+                                    <div class="stat-icon" style="width: 38px; height: 38px; border-radius: 8px; background: #DBEAFE; color: #2563EB; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                                        <i class="fa-solid fa-envelope"></i>
+                                    </div>
+                                    <div>
+                                        <div style="font-weight: 700; color: var(--text-dark);">Email Dukungan</div>
+                                        <div style="color: var(--text-muted);">tanwirsekolah2022@gmail.com</div>
+                                    </div>
                                 </div>
-                                <button type="submit" class="btn btn-primary">
-                                    <i class="fa-solid fa-floppy-disk"></i> Simpan Pengaturan
-                                </button>
-                            </form>
+
+                                <div style="display: flex; gap: 12px; align-items: flex-start;">
+                                    <div class="stat-icon" style="width: 38px; height: 38px; border-radius: 8px; background: #DCFCE7; color: #16A34A; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                                        <i class="fa-brands fa-whatsapp"></i>
+                                    </div>
+                                    <div>
+                                        <div style="font-weight: 700; color: var(--text-dark);">WhatsApp Tim Teknis (XII PPLG)</div>
+                                        <div style="color: var(--text-muted);">+62 813-5621-040 (Senin - Sabtu, 08.00 - 16.00 WITA)</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Form Kirim Pesan / Laporan Kendala -->
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="card-title">
+                                    <i class="fa-solid fa-paper-plane"></i>
+                                    <span>Kirim Pesan atau Laporan Kendala</span>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <form id="form-kontak-bantuan" onsubmit="event.preventDefault(); showToast('Pesan berhasil dikirim ke Tim Pengembang TanwirNews.', 'success'); this.reset();">
+                                    <div class="form-group">
+                                        <label class="form-label" for="kontak_nama">Nama Pengirim <span class="req">*</span></label>
+                                        <input type="text" id="kontak_nama" class="form-control" placeholder="Nama lengkap admin / staf..." required>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label class="form-label" for="kontak_kategori">Topik Pesan <span class="req">*</span></label>
+                                        <select id="kontak_kategori" class="form-control" required>
+                                            <option value="teknis">Kendala Teknis Dashboard</option>
+                                            <option value="akun">Reset Akun &amp; Hak Akses</option>
+                                            <option value="redaksi">Koordinasi Publikasi Berita</option>
+                                            <option value="lainnya">Saran &amp; Masukan Fitur</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label class="form-label" for="kontak_pesan">Detail Pesan <span class="req">*</span></label>
+                                        <textarea id="kontak_pesan" class="form-control" style="min-height: 120px;" placeholder="Jelaskan kendala atau pertanyaan Anda secara rinci..." required></textarea>
+                                    </div>
+
+                                    <button type="submit" class="btn btn-primary">
+                                        <i class="fa-solid fa-paper-plane"></i> Kirim Pesan
+                                    </button>
+                                </form>
+                            </div>
                         </div>
                     </div>
                 </section>
-
-            </main>
+</main>
 
             <!-- FOOTER MARUN GELAP -->
             <footer class="admin-footer">
                 <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
-<div class="footer-links">
-    <a href="tentang.php">Tentang</a>
-    <a href="bantuan.php">Bantuan</a>
-    <a href="keamanan.php">Keamanan</a>
-    <a href="kontak.php">Kontak</a>
-</div>
+                <div class="footer-links">
+                    <a href="tentang.php">Tentang</a>
+                    <a href="bantuan.php">Bantuan</a>
+                    <a href="keamanan.php">Keamanan</a>
+                    <a href="kontak.php">Kontak</a>
+                </div>
             </footer>
         </div>
     </div>
@@ -363,7 +423,11 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             'page-riwayat': 'riwayat.php',
             'page-backup': 'backup.php',
             'page-pengaturan': 'pengaturan.php',
-            'page-password': 'password.php'
+            'page-password': 'password.php',
+            'page-tentang': 'tentang.php',
+            'page-bantuan': 'bantuan.php',
+            'page-keamanan': 'keamanan.php',
+            'page-kontak': 'kontak.php'
         };
 
         // 1. Live Tanggal & Waktu WITA pada Header Dashboard

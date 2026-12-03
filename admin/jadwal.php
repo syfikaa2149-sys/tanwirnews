@@ -1,9 +1,144 @@
 <?php
+require "includes/config.php"; // koneksi database -> $koneksi
 require "includes/auth.php";   // pinjam penjaga pintu (sekaligus menyalakan session)
 wajib_login();                 // belum punya gelang? langsung diusir ke login.php
+
+// Jumlah komentar yang menunggu moderasi (untuk badge sidebar & lonceng)
+require_once "includes/badge.php";
+$komentar_menunggu = hitung_komentar_menunggu($koneksi);
+
+// Berita terjadwal yang waktunya sudah tiba -> otomatis diterbitkan
+require_once "includes/jadwal.php";
+$otomatis_tayang = tayangkan_berita_terjadwal($koneksi);
+
+// ------------------------------------------------------------
+// BACKEND 2: data untuk halaman Jadwal Publikasi
+// ------------------------------------------------------------
+
+// Token CSRF untuk form aksi (dicek ulang di proses-jadwal.php)
+$csrf_token = buat_csrf_token();
+
+// Pesan flash dari proses-jadwal.php (tampil sekali, lalu dihapus)
+$pesan_sukses = isset($_SESSION['pesan_sukses']) ? $_SESSION['pesan_sukses'] : '';
+$pesan_error  = isset($_SESSION['pesan_error'])  ? $_SESSION['pesan_error']  : '';
+unset($_SESSION['pesan_sukses'], $_SESSION['pesan_error']);
+if ($otomatis_tayang > 0 && $pesan_sukses === '') {
+    $pesan_sukses = $otomatis_tayang . " berita terjadwal sudah tiba waktunya dan otomatis tayang.";
+}
+
+// Mencegah XSS saat menampilkan data
+function h($teks) {
+    return htmlspecialchars((string) $teks, ENT_QUOTES, 'UTF-8');
+}
+
+// Daftar kategori (untuk filter)
+$daftar_kategori = [];
+$hasil_kat = mysqli_query($koneksi, "SELECT id, name FROM categories ORDER BY name ASC");
+while ($row = mysqli_fetch_assoc($hasil_kat)) {
+    $daftar_kategori[] = $row;
+}
+
+// Filter, pencarian, pagination (dari URL: ?kategori=&q=&page=)
+$per_halaman     = 10;
+$filter_kategori = isset($_GET['kategori']) ? (int) $_GET['kategori'] : 0;
+$cari            = isset($_GET['q']) ? trim($_GET['q']) : '';
+$halaman         = isset($_GET['page']) ? max(1, (int) $_GET['page']) : 1;
+
+// Total semua berita terjadwal (tanpa filter) untuk ringkasan
+$total_terjadwal = (int) mysqli_fetch_assoc(mysqli_query($koneksi, "SELECT COUNT(*) AS total FROM news WHERE status = 'scheduled'"))['total'];
+
+// WHERE dinamis: selalu hanya berita berstatus terjadwal
+$where = ["n.status = 'scheduled'"];
+$tipe  = '';
+$nilai = [];
+if ($filter_kategori > 0) {
+    $where[] = "n.category_id = ?";
+    $tipe   .= 'i';
+    $nilai[] = $filter_kategori;
+}
+if ($cari !== '') {
+    $where[] = "n.title LIKE ?";
+    $tipe   .= 's';
+    $nilai[] = '%' . addcslashes($cari, '%_\\') . '%';
+}
+$sql_where = 'WHERE ' . implode(' AND ', $where);
+
+// Hitung total hasil -> jumlah halaman
+$stmt_total = mysqli_prepare($koneksi, "SELECT COUNT(*) AS total FROM news n $sql_where");
+if ($nilai) {
+    mysqli_stmt_bind_param($stmt_total, $tipe, ...$nilai);
+}
+mysqli_stmt_execute($stmt_total);
+$total_hasil = (int) mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_total))['total'];
+mysqli_stmt_close($stmt_total);
+
+$total_halaman = max(1, (int) ceil($total_hasil / $per_halaman));
+if ($halaman > $total_halaman) {
+    $halaman = $total_halaman;
+}
+$offset = ($halaman - 1) * $per_halaman;
+
+// Ambil satu halaman: yang paling dekat waktu tayangnya di atas
+$sql_jadwal = "SELECT n.id, n.title, n.slug, n.published_at, c.name AS kategori
+               FROM news n
+               LEFT JOIN categories c ON c.id = n.category_id
+               $sql_where
+               ORDER BY n.published_at ASC, n.id ASC
+               LIMIT ? OFFSET ?";
+$stmt_jadwal = mysqli_prepare($koneksi, $sql_jadwal);
+mysqli_stmt_bind_param($stmt_jadwal, $tipe . 'ii', ...array_merge($nilai, [$per_halaman, $offset]));
+mysqli_stmt_execute($stmt_jadwal);
+$hasil_jadwal = mysqli_stmt_get_result($stmt_jadwal);
+$daftar_jadwal = [];
+while ($row = mysqli_fetch_assoc($hasil_jadwal)) {
+    $daftar_jadwal[] = $row;
+}
+mysqli_stmt_close($stmt_jadwal);
+
+$ada_filter = ($filter_kategori > 0 || $cari !== '');
+
+// Membuat alamat jadwal.php dengan filter yang sedang aktif (+ perubahan tertentu)
+function url_jadwal(array $ubah = []) {
+    global $filter_kategori, $cari, $halaman;
+    $q = array_merge(['kategori' => $filter_kategori, 'q' => $cari, 'page' => $halaman], $ubah);
+    $q = array_filter($q, function ($v) { return $v !== '' && $v !== null && $v !== 0; });
+    return 'jadwal.php' . ($q ? '?' . http_build_query($q) : '');
+}
+
+// Hitung mundur menuju waktu tayang (contoh: "2 hari 3 jam lagi")
+function hitung_mundur($waktu) {
+    $selisih = strtotime($waktu) - time();
+    if ($selisih <= 0) {
+        return 'Segera tayang';
+    }
+    $hari  = intdiv($selisih, 86400);
+    $jam   = intdiv($selisih % 86400, 3600);
+    $menit = intdiv($selisih % 3600, 60);
+    if ($hari > 0) {
+        return $hari . ' hari ' . $jam . ' jam lagi';
+    }
+    if ($jam > 0) {
+        return $jam . ' jam ' . $menit . ' menit lagi';
+    }
+    return max(1, $menit) . ' menit lagi';
+}
+
+// Membuat satu tombol aksi (form kecil berisi token CSRF + aksi + ID berita)
+function tombol_jadwal($id, $aksi, $ikon, $judul, $warna, $konfirmasi) {
+    global $csrf_token, $filter_kategori, $cari, $halaman;
+    return '<form action="proses-jadwal.php" method="POST" style="display: inline;" onsubmit="return confirm(\'' . h($konfirmasi) . '\');">'
+         . '<input type="hidden" name="csrf_token" value="' . h($csrf_token) . '">'
+         . '<input type="hidden" name="aksi" value="' . h($aksi) . '">'
+         . '<input type="hidden" name="news_id" value="' . (int) $id . '">'
+         . '<input type="hidden" name="kategori" value="' . (int) $filter_kategori . '">'
+         . '<input type="hidden" name="q" value="' . h($cari) . '">'
+         . '<input type="hidden" name="page" value="' . (int) $halaman . '">'
+         . '<button type="submit" class="btn btn-outline" style="color: ' . h($warna) . ';" title="' . h($judul) . '">'
+         . '<i class="fa-solid ' . h($ikon) . '"></i></button></form> ';
+}
 ?>
-<!DOCTYPE php>
-<php lang="id">
+<!DOCTYPE html>
+<html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -65,7 +200,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
 
                 <button class="nav-item" data-target="page-komentar" onclick="navigateTo('page-komentar', this)">
                     <span class="nav-left"><i class="fa-solid fa-comments"></i> Komentar</span>
-                    <span class="nav-badge" id="sidebar-komentar-badge">0</span>
+                    <span class="nav-badge" id="sidebar-komentar-badge"><?= (int) $komentar_menunggu ?></span>
                 </button>
 
                 <button class="nav-item" data-target="page-galeri" onclick="navigateTo('page-galeri', this)">
@@ -178,7 +313,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                     <!-- Notifikasi -->
                     <button class="notif-btn" title="Notifikasi Sistem" onclick="showToast('Tidak ada notifikasi baru dari server.', 'info')">
                         <i class="fa-regular fa-bell"></i>
-                        <span class="notif-badge" id="topbar-notif-badge">0</span>
+                        <span class="notif-badge" id="topbar-notif-badge"><?= (int) $komentar_menunggu ?></span>
                     </button>
 
                     <!-- Profil Admin -->
@@ -224,11 +359,91 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                     </div>
 
                     <div class="card">
+                        <div class="table-toolbar">
+                            <div style="font-size: 13px; color: var(--text-muted);">
+                                <strong style="color: var(--text-main, inherit);"><?= $total_terjadwal ?></strong> berita menunggu waktu tayang
+                            </div>
+                            <form class="toolbar-controls" method="GET" action="jadwal.php">
+                                <select class="select-control" name="kategori" aria-label="Filter Kategori" onchange="this.form.submit()">
+                                    <option value="">-- Semua Kategori --</option>
+                                    <?php foreach ($daftar_kategori as $kat): ?>
+                                    <option value="<?= (int) $kat['id'] ?>" <?= $filter_kategori === (int) $kat['id'] ? 'selected' : '' ?>><?= h($kat['name']) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <input type="text" class="input-control" name="q" value="<?= h($cari) ?>" placeholder="Cari judul berita... (tekan Enter)">
+                            </form>
+                        </div>
+
+                        <?php if (empty($daftar_jadwal)): ?>
                         <div class="card-body">
                             <div class="empty-state">
                                 <div class="empty-icon"><i class="fa-regular fa-calendar-check"></i></div>
+                                <?php if ($ada_filter): ?>
+                                <h4>Tidak Ada Jadwal yang Cocok</h4>
+                                <p>Coba ubah kata kunci atau kategori yang dipilih.</p>
+                                <button class="btn btn-outline" onclick="location.href='jadwal.php'">Hapus Filter</button>
+                                <?php else: ?>
                                 <h4>Tidak Ada Berita Terjadwal</h4>
                                 <p>Berita yang diatur dengan status <em>Terjadwal</em> pada form berita akan tampil di daftar ini.</p>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                        <?php else: ?>
+                        <div class="table-responsive">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th style="width: 50px;">No</th>
+                                        <th>Judul Berita</th>
+                                        <th>Kategori</th>
+                                        <th>Waktu Tayang</th>
+                                        <th>Hitung Mundur</th>
+                                        <th style="width: 150px; text-align: center;">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($daftar_jadwal as $i => $j): ?>
+                                    <tr>
+                                        <td><?= $offset + $i + 1 ?></td>
+                                        <td>
+                                            <strong><?= h($j['title']) ?></strong>
+                                            <div style="font-size: 11px; color: var(--text-muted);"><?= h($j['slug']) ?></div>
+                                        </td>
+                                        <td><?= $j['kategori'] !== null ? h($j['kategori']) : '-' ?></td>
+                                        <td><span class="badge badge-scheduled"><?= h(date('d M Y, H:i', strtotime($j['published_at']))) ?></span></td>
+                                        <td><?= h(hitung_mundur($j['published_at'])) ?></td>
+                                        <td style="text-align: center; white-space: nowrap;">
+                                            <button type="button" class="btn btn-outline" title="Ubah berita / jadwal" onclick="location.href='form-berita.php?id=<?= (int) $j['id'] ?>'">
+                                                <i class="fa-solid fa-pen"></i>
+                                            </button>
+                                            <?= tombol_jadwal($j['id'], 'tayangkan', 'fa-paper-plane', 'Tayangkan sekarang', '#15803D', 'Tayangkan berita ini sekarang juga, tanpa menunggu jadwal?') ?>
+                                            <?= tombol_jadwal($j['id'], 'draftkan', 'fa-rotate-left', 'Batalkan jadwal (jadikan draft)', '#B45309', 'Batalkan jadwal dan kembalikan berita ini menjadi draft?') ?>
+                                        </td>
+                                    </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                        <?php endif; ?>
+
+                        <div class="pagination-bar">
+                            <span>Menampilkan <?= $total_hasil > 0 ? ($offset + 1) . '–' . min($offset + $per_halaman, $total_hasil) : 0 ?> dari <?= $total_hasil ?> berita terjadwal</span>
+                            <div class="page-btns">
+                                <?php if ($halaman > 1): ?>
+                                <button type="button" class="page-btn" onclick="location.href='<?= h(url_jadwal(['page' => $halaman - 1])) ?>'">&laquo; Sebelumnya</button>
+                                <?php else: ?>
+                                <button type="button" class="page-btn" disabled>&laquo; Sebelumnya</button>
+                                <?php endif; ?>
+
+                                <?php for ($hal = max(1, $halaman - 2); $hal <= min($total_halaman, $halaman + 2); $hal++): ?>
+                                <button type="button" class="page-btn <?= $hal === $halaman ? 'active' : '' ?>" onclick="location.href='<?= h(url_jadwal(['page' => $hal])) ?>'"><?= $hal ?></button>
+                                <?php endfor; ?>
+
+                                <?php if ($halaman < $total_halaman): ?>
+                                <button type="button" class="page-btn" onclick="location.href='<?= h(url_jadwal(['page' => $halaman + 1])) ?>'">Berikutnya &raquo;</button>
+                                <?php else: ?>
+                                <button type="button" class="page-btn" disabled>Berikutnya &raquo;</button>
+                                <?php endif; ?>
                             </div>
                         </div>
                     </div>
@@ -237,15 +452,15 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             </main>
 
             <!-- FOOTER MARUN GELAP -->
-            <footer class="admin-footer">
-                <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
-<div class="footer-links">
-    <a href="tentang.php">Tentang</a>
-    <a href="bantuan.php">Bantuan</a>
-    <a href="keamanan.php">Keamanan</a>
-    <a href="kontak.php">Kontak</a>
-</div>
-            </footer>
+<footer class="admin-footer">
+    <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
+    <div class="footer-links">
+        <a href="tentang.php">Tentang</a>
+        <a href="bantuan.php">Bantuan</a>
+        <a href="keamanan.php">Keamanan</a>
+        <a href="kontak.php">Kontak</a>
+    </div>
+</footer>
         </div>
     </div>
 
@@ -671,7 +886,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             e.preventDefault();
             const q = document.getElementById('global-search-input').value.trim();
             if (!q) return;
-            window.location.href = 'berita.php';
+            window.location.href = 'jadwal.php?q=' + encodeURIComponent(q);
         }
 
         function showToast(message, type = 'info') {
@@ -684,7 +899,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             if (type === 'success') icon = 'fa-circle-check';
             if (type === 'error') icon = 'fa-circle-exclamation';
 
-            toast.innerphp = `<i class="fa-solid ${icon}"></i><span>${message}</span>`;
+            toast.innerHTML = `<i class="fa-solid ${icon}"></i><span>${message}</span>`;
             container.appendChild(toast);
 
             setTimeout(() => {
@@ -694,6 +909,14 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                 setTimeout(() => toast.remove(), 260);
             }, 3400);
         }
+
+        // Pesan dari server
+        <?php if ($pesan_sukses !== ''): ?>
+        showToast(<?= json_encode($pesan_sukses, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, 'success');
+        <?php endif; ?>
+        <?php if ($pesan_error !== ''): ?>
+        showToast(<?= json_encode($pesan_error, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, 'error');
+        <?php endif; ?>
     </script>
 </body>
-</php>
+</html>

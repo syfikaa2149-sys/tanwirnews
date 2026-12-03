@@ -1,9 +1,85 @@
 <?php
+require "includes/config.php"; // koneksi database -> $koneksi
 require "includes/auth.php";   // pinjam penjaga pintu (sekaligus menyalakan session)
 wajib_login();                 // belum punya gelang? langsung diusir ke login.php
+
+// Jumlah komentar yang menunggu moderasi (untuk badge sidebar & lonceng)
+require_once "includes/badge.php";
+$komentar_menunggu = hitung_komentar_menunggu($koneksi);
+
+// ------------------------------------------------------------
+// BACKEND 2: data untuk halaman Galeri Foto
+// ------------------------------------------------------------
+
+// Token CSRF untuk form upload & hapus (dicek ulang di proses-galeri.php)
+$csrf_token = buat_csrf_token();
+
+// Pesan flash dari proses-galeri.php (tampil sekali, lalu dihapus)
+$pesan_sukses = isset($_SESSION['pesan_sukses']) ? $_SESSION['pesan_sukses'] : '';
+$pesan_error  = isset($_SESSION['pesan_error'])  ? $_SESSION['pesan_error']  : '';
+unset($_SESSION['pesan_sukses'], $_SESSION['pesan_error']);
+
+// Mencegah XSS saat menampilkan data
+function h($teks) {
+    return htmlspecialchars((string) $teks, ENT_QUOTES, 'UTF-8');
+}
+
+// Pencarian judul + pagination (dari URL: ?q=&page=)
+$per_halaman = 12;
+$cari        = isset($_GET['q']) ? trim($_GET['q']) : '';
+$halaman     = isset($_GET['page']) ? max(1, (int) $_GET['page']) : 1;
+
+$sql_where = '';
+$tipe      = '';
+$nilai     = [];
+if ($cari !== '') {
+    $sql_where = "WHERE g.judul LIKE ?";
+    $tipe      = 's';
+    $nilai[]   = '%' . addcslashes($cari, '%_\\') . '%';
+}
+
+// Hitung total foto -> jumlah halaman
+$stmt_total = mysqli_prepare($koneksi, "SELECT COUNT(*) AS total FROM gallery g $sql_where");
+if ($nilai) {
+    mysqli_stmt_bind_param($stmt_total, $tipe, ...$nilai);
+}
+mysqli_stmt_execute($stmt_total);
+$total_foto = (int) mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_total))['total'];
+mysqli_stmt_close($stmt_total);
+
+$total_halaman = max(1, (int) ceil($total_foto / $per_halaman));
+if ($halaman > $total_halaman) {
+    $halaman = $total_halaman;
+}
+$offset = ($halaman - 1) * $per_halaman;
+
+// Ambil foto satu halaman (terbaru di atas)
+$sql_foto = "SELECT g.id, g.judul, g.file_path, g.created_at, u.nama_lengkap AS pengunggah
+             FROM gallery g
+             LEFT JOIN users u ON u.id = g.uploaded_by
+             $sql_where
+             ORDER BY g.created_at DESC, g.id DESC
+             LIMIT ? OFFSET ?";
+$stmt_foto = mysqli_prepare($koneksi, $sql_foto);
+mysqli_stmt_bind_param($stmt_foto, $tipe . 'ii', ...array_merge($nilai, [$per_halaman, $offset]));
+mysqli_stmt_execute($stmt_foto);
+$hasil_foto = mysqli_stmt_get_result($stmt_foto);
+$daftar_foto = [];
+while ($row = mysqli_fetch_assoc($hasil_foto)) {
+    $daftar_foto[] = $row;
+}
+mysqli_stmt_close($stmt_foto);
+
+// Membuat alamat galeri.php dengan pencarian yang sedang aktif (+ perubahan tertentu)
+function url_galeri(array $ubah = []) {
+    global $cari, $halaman;
+    $q = array_merge(['q' => $cari, 'page' => $halaman], $ubah);
+    $q = array_filter($q, function ($v) { return $v !== '' && $v !== null; });
+    return 'galeri.php' . ($q ? '?' . http_build_query($q) : '');
+}
 ?>
-<!DOCTYPE php>
-<php lang="id">
+<!DOCTYPE html>
+<html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -65,7 +141,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
 
                 <button class="nav-item" data-target="page-komentar" onclick="navigateTo('page-komentar', this)">
                     <span class="nav-left"><i class="fa-solid fa-comments"></i> Komentar</span>
-                    <span class="nav-badge" id="sidebar-komentar-badge">0</span>
+                    <span class="nav-badge" id="sidebar-komentar-badge"><?= (int) $komentar_menunggu ?></span>
                 </button>
 
                 <button class="nav-item active" data-target="page-galeri" onclick="navigateTo('page-galeri', this)">
@@ -178,7 +254,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                     <!-- Notifikasi -->
                     <button class="notif-btn" title="Notifikasi Sistem" onclick="showToast('Tidak ada notifikasi baru dari server.', 'info')">
                         <i class="fa-regular fa-bell"></i>
-                        <span class="notif-badge" id="topbar-notif-badge">0</span>
+                        <span class="notif-badge" id="topbar-notif-badge"><?= (int) $komentar_menunggu ?></span>
                     </button>
 
                     <!-- Profil Admin -->
@@ -221,18 +297,79 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                             <h2>Galeri Foto Pondok</h2>
                             <p>Kelola aset dokumentasi foto kegiatan pondok pesantren.</p>
                         </div>
-                        <button class="btn btn-primary" onclick="document.getElementById('input-galeri-cepat').click()">
+                        <button class="btn btn-primary" onclick="bukaModalUpload()">
                             <i class="fa-solid fa-cloud-arrow-up"></i> Upload Foto Baru
                         </button>
-                        <input type="file" id="input-galeri-cepat" accept="image/*" style="display: none;" onchange="showToast('Antarmuka siap: File gambar dipilih untuk diunggah ke server.', 'success')">
                     </div>
 
                     <div class="card">
+                        <div class="table-toolbar">
+                            <form class="toolbar-controls" method="GET" action="galeri.php">
+                                <input type="text" class="input-control" name="q" value="<?= h($cari) ?>" placeholder="Cari judul foto... (tekan Enter)">
+                            </form>
+                        </div>
                         <div class="card-body">
+                            <?php if (empty($daftar_foto)): ?>
                             <div class="empty-state">
                                 <div class="empty-icon"><i class="fa-regular fa-images"></i></div>
+                                <?php if ($cari !== ''): ?>
+                                <h4>Tidak Ada Foto yang Cocok</h4>
+                                <p>Coba kata kunci lain untuk judul foto.</p>
+                                <button class="btn btn-outline" onclick="location.href='galeri.php'">Hapus Pencarian</button>
+                                <?php else: ?>
                                 <h4>Galeri Foto Masih Kosong</h4>
                                 <p>Belum ada file gambar dokumentasi yang tersimpan di server.</p>
+                                <button class="btn btn-primary" onclick="bukaModalUpload()">
+                                    <i class="fa-solid fa-cloud-arrow-up"></i> Upload Foto Pertama
+                                </button>
+                                <?php endif; ?>
+                            </div>
+                            <?php else: ?>
+                            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px;">
+                                <?php foreach ($daftar_foto as $f): ?>
+                                <div style="border: 1px solid var(--border-color); border-radius: 10px; overflow: hidden; background: #fff; display: flex; flex-direction: column;">
+                                    <a href="<?= h($f['file_path']) ?>" target="_blank" rel="noopener" title="Buka ukuran penuh">
+                                        <img src="<?= h($f['file_path']) ?>" alt="<?= h($f['judul']) ?>" loading="lazy" style="width: 100%; height: 150px; object-fit: cover; display: block; background: #F1F5F9;">
+                                    </a>
+                                    <div style="padding: 10px 12px; flex: 1;">
+                                        <strong style="font-size: 13.5px; display: block; word-break: break-word;"><?= h($f['judul']) ?></strong>
+                                        <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">
+                                            <?= h(date('d M Y', strtotime($f['created_at']))) ?> &bull; <?= h($f['pengunggah'] !== null ? $f['pengunggah'] : '-') ?>
+                                        </div>
+                                    </div>
+                                    <form action="proses-galeri.php" method="POST" onsubmit="return confirm('Hapus foto ini? File fotonya ikut terhapus dan tidak bisa dibatalkan.');">
+                                        <input type="hidden" name="csrf_token" value="<?= h($csrf_token) ?>">
+                                        <input type="hidden" name="aksi" value="hapus">
+                                        <input type="hidden" name="gallery_id" value="<?= (int) $f['id'] ?>">
+                                        <input type="hidden" name="page" value="<?= (int) $halaman ?>">
+                                        <button type="submit" class="btn btn-outline" style="width: 100%; justify-content: center; border-radius: 0; border-width: 1px 0 0 0; color: #B91C1C;">
+                                            <i class="fa-solid fa-trash"></i> Hapus
+                                        </button>
+                                    </form>
+                                </div>
+                                <?php endforeach; ?>
+                            </div>
+                            <?php endif; ?>
+                        </div>
+
+                        <div class="pagination-bar">
+                            <span>Menampilkan <?= $total_foto > 0 ? ($offset + 1) . '–' . min($offset + $per_halaman, $total_foto) : 0 ?> dari <?= $total_foto ?> foto</span>
+                            <div class="page-btns">
+                                <?php if ($halaman > 1): ?>
+                                <button type="button" class="page-btn" onclick="location.href='<?= h(url_galeri(['page' => $halaman - 1])) ?>'">&laquo; Sebelumnya</button>
+                                <?php else: ?>
+                                <button type="button" class="page-btn" disabled>&laquo; Sebelumnya</button>
+                                <?php endif; ?>
+
+                                <?php for ($hal = max(1, $halaman - 2); $hal <= min($total_halaman, $halaman + 2); $hal++): ?>
+                                <button type="button" class="page-btn <?= $hal === $halaman ? 'active' : '' ?>" onclick="location.href='<?= h(url_galeri(['page' => $hal])) ?>'"><?= $hal ?></button>
+                                <?php endfor; ?>
+
+                                <?php if ($halaman < $total_halaman): ?>
+                                <button type="button" class="page-btn" onclick="location.href='<?= h(url_galeri(['page' => $halaman + 1])) ?>'">Berikutnya &raquo;</button>
+                                <?php else: ?>
+                                <button type="button" class="page-btn" disabled>Berikutnya &raquo;</button>
+                                <?php endif; ?>
                             </div>
                         </div>
                     </div>
@@ -241,15 +378,15 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             </main>
 
             <!-- FOOTER MARUN GELAP -->
-            <footer class="admin-footer">
-                <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
-<div class="footer-links">
-    <a href="tentang.php">Tentang</a>
-    <a href="bantuan.php">Bantuan</a>
-    <a href="keamanan.php">Keamanan</a>
-    <a href="kontak.php">Kontak</a>
-</div>
-            </footer>
+<footer class="admin-footer">
+    <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
+    <div class="footer-links">
+        <a href="tentang.php">Tentang</a>
+        <a href="bantuan.php">Bantuan</a>
+        <a href="keamanan.php">Keamanan</a>
+        <a href="kontak.php">Kontak</a>
+    </div>
+</footer>
         </div>
     </div>
 
@@ -330,6 +467,38 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline" onclick="tutupModal('modal-admin')">Batal</button>
                     <button type="submit" class="btn btn-primary">Simpan Akun</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         MODAL: UPLOAD FOTO GALERI
+         ========================================== -->
+    <div id="modal-upload-foto" class="modal-backdrop">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3>Upload Foto Baru</h3>
+                <button class="modal-close" onclick="tutupModal('modal-upload-foto')">&times;</button>
+            </div>
+            <form action="proses-galeri.php" method="POST" enctype="multipart/form-data" onsubmit="return validasiUploadFoto(event)">
+                <input type="hidden" name="csrf_token" value="<?= h($csrf_token) ?>">
+                <input type="hidden" name="aksi" value="simpan">
+                <input type="hidden" name="page" value="1">
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="form-label" for="judul_foto">Judul Foto <span class="req">*</span></label>
+                        <input type="text" id="judul_foto" name="judul" class="form-control" placeholder="Contoh: Kegiatan Kajian Subuh" maxlength="150" required>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label class="form-label" for="file_foto">File Foto <span class="req">*</span></label>
+                        <input type="file" id="file_foto" name="foto" class="form-control" accept="image/jpeg,image/png,image/webp" required>
+                        <div class="form-hint" style="margin-top: 6px;">Format JPG, PNG, atau WEBP. Ukuran maksimal 2 MB.</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline" onclick="tutupModal('modal-upload-foto')">Batal</button>
+                    <button type="submit" class="btn btn-primary"><i class="fa-solid fa-cloud-arrow-up"></i> Unggah Foto</button>
                 </div>
             </form>
         </div>
@@ -675,7 +844,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             e.preventDefault();
             const q = document.getElementById('global-search-input').value.trim();
             if (!q) return;
-            window.location.href = 'berita.php';
+            window.location.href = 'galeri.php?q=' + encodeURIComponent(q);
         }
 
         function showToast(message, type = 'info') {
@@ -688,7 +857,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             if (type === 'success') icon = 'fa-circle-check';
             if (type === 'error') icon = 'fa-circle-exclamation';
 
-            toast.innerphp = `<i class="fa-solid ${icon}"></i><span>${message}</span>`;
+            toast.innerHTML = `<i class="fa-solid ${icon}"></i><span>${message}</span>`;
             container.appendChild(toast);
 
             setTimeout(() => {
@@ -698,6 +867,47 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                 setTimeout(() => toast.remove(), 260);
             }, 3400);
         }
+
+        // Modal upload foto galeri
+        function bukaModalUpload() {
+            document.getElementById('modal-upload-foto').classList.add('show');
+            document.getElementById('judul_foto').focus();
+        }
+
+        // Cek cepat di browser (pemeriksaan resmi tetap dilakukan server di proses-galeri.php)
+        function validasiUploadFoto(e) {
+            const judul = document.getElementById('judul_foto').value.trim();
+            const file = document.getElementById('file_foto').files[0];
+            if (!judul) {
+                e.preventDefault();
+                showToast('Judul foto wajib diisi.', 'error');
+                return false;
+            }
+            if (!file) {
+                e.preventDefault();
+                showToast('Pilih file foto yang akan diunggah.', 'error');
+                return false;
+            }
+            if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+                e.preventDefault();
+                showToast('Format foto tidak didukung. Gunakan JPG, PNG, atau WEBP.', 'error');
+                return false;
+            }
+            if (file.size > 2 * 1024 * 1024) {
+                e.preventDefault();
+                showToast('Ukuran foto melebihi 2 MB.', 'error');
+                return false;
+            }
+            return true; // lolos -> form dikirim ke proses-galeri.php
+        }
+
+        // Pesan dari server (hasil proses-galeri.php)
+        <?php if ($pesan_sukses !== ''): ?>
+        showToast(<?= json_encode($pesan_sukses, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, 'success');
+        <?php endif; ?>
+        <?php if ($pesan_error !== ''): ?>
+        showToast(<?= json_encode($pesan_error, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, 'error');
+        <?php endif; ?>
     </script>
 </body>
-</php>
+</html>

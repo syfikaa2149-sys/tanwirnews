@@ -266,14 +266,14 @@ body:has(#dark:checked) .chip input:checked+span,body:has(#dark:checked) .chip.o
 body:has(#dark:checked) .sort{background-color:#2b2b36;color:#fff;border-color:#2b2b36}
 
 /* Daftar berita: tinggi tiap baris tetap; bila daftar pendek, baris melebar mengisi kolom */
-.list-col{display:flex;flex-direction:column}
-.list-col>.item{flex:1 0 150px}
-.item{display:flex;gap:16px;padding:12px;margin-bottom:12px;min-height:150px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);overflow:hidden;align-items:stretch}
+.list-col{display:flex;flex-direction:column;justify-content:flex-start}
+.list-col>.item{flex:0 0 200px}      /* ukuran tetap: tidak memanjang walau kartunya cuma satu */
+.item{display:flex;gap:16px;padding:12px;margin-bottom:12px;height:200px;min-height:200px;max-height:200px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);overflow:hidden;align-items:stretch}
 .item-img{display:flex;align-self:stretch;width:27%;flex-shrink:0}
-.item-img>.ph-img{width:100%;height:100%;aspect-ratio:auto;min-height:126px;border-radius:10px}
+.item-img>.ph-img{width:100%;height:100%;aspect-ratio:auto;min-height:0;border-radius:10px}
 .item>.grow{min-width:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center}
 .item .badge-red{align-self:flex-start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.item .js-judul{font-family:var(--serif);font-size:1.08rem;margin:6px 0 3px}
+.item .js-judul{font-family:var(--serif);font-size:1.08rem;margin:6px 0 3px;-webkit-line-clamp:1;line-clamp:1}
 .item .js-ringkas{font-size:.84rem;margin-bottom:2px}
 .item:hover .js-judul{color:var(--red)}
 .pagination{gap:6px;margin:6px 0 0}
@@ -406,8 +406,8 @@ footer h3{font-family:var(--serif);font-size:13.5px;font-weight:700;letter-spaci
   .intro{flex-direction:column;align-items:flex-start}
   .gal-strip{grid-template-columns:repeat(2,1fr)}
   .cta{padding:22px 18px}
-  .item{flex-wrap:wrap;min-height:0}
-  .list-col>.item{flex:0 0 auto}
+  .item{flex-wrap:wrap;height:auto;min-height:0;max-height:none}
+  .list-col>.item{flex:0 0 auto;height:auto;min-height:0;max-height:none}
   .item-img{width:100%}
   .item-img>.ph-img{aspect-ratio:16/10;height:auto}
   .item>.grow{flex-basis:100%}
@@ -517,3 +517,44 @@ html{scroll-padding-top:84px}   /* tautan #anchor tidak tertutup navbar */
 .member .kelas i{color:var(--red)}
 @media (max-width:991px){.member{flex-basis:calc(50% - 8px)}}
 @media (max-width:575px){.member{flex-basis:100%}}
+/* ===== DAFTAR BERITA: judul 1 baris, ringkasan 2 baris (kepanjangan jadi "...") ===== */
+.item .grow .js-judul{
+  display:block;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  line-height:1.4;
+}
+.item .grow .js-ringkas{
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  line-clamp:2;
+  overflow:hidden;
+}
+/* Pengaman: ukuran kartu tetap di layar lebar, otomatis di ponsel */
+@media (min-width:768px){
+  .list-col>.item{flex:0 0 200px !important;height:200px !important;min-height:200px !important;max-height:200px !important}
+  .item-img>.ph-img{height:100% !important;min-height:0 !important}
+}
+
+/* =====================================================================
+   PRATINJAU FOTO (modal) - halaman Galeri Foto
+   ===================================================================== */
+.lb{position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;gap:12px;padding:20px;background:rgba(10,10,14,.9)}
+.lb[hidden]{display:none}
+.lb-body{margin:0;max-width:min(92vw,1100px);text-align:center}
+.lb-img{display:block;max-width:100%;max-height:78vh;margin:0 auto;border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.5);background:#111}
+.lb-body figcaption{margin-top:12px;color:#e9e7ee}
+.lb-judul{display:block;font-family:var(--serif);font-size:1.05rem}
+.lb-info{display:block;margin-top:2px;font-size:12px;color:#a9a6b3}
+.lb-x,.lb-nav{display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;cursor:pointer;transition:background .2s}
+.lb-x:hover,.lb-nav:hover{background:rgba(255,255,255,.28)}
+.lb-x{position:absolute;top:16px;right:16px;width:42px;height:42px;font-size:18px}
+.lb-nav{flex-shrink:0;width:46px;height:46px;font-size:20px}
+@media (max-width:575px){
+  .lb{padding:12px;gap:6px}
+  .lb-nav{position:absolute;bottom:18px;width:44px;height:44px}
+  .lb-prev{left:18px}
+  .lb-next{right:18px}
+}

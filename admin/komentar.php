@@ -1,6 +1,125 @@
 <?php
+require "includes/config.php"; // koneksi database -> $koneksi
 require "includes/auth.php";   // pinjam penjaga pintu (sekaligus menyalakan session)
 wajib_login();                 // belum punya gelang? langsung diusir ke login.php
+
+// ------------------------------------------------------------
+// BACKEND 2: data untuk halaman Moderasi Komentar
+// ------------------------------------------------------------
+
+// Token CSRF untuk form moderasi (dicek ulang di proses-komentar.php)
+$csrf_token = buat_csrf_token();
+
+// Pesan flash dari proses-komentar.php (tampil sekali, lalu dihapus)
+$pesan_sukses = isset($_SESSION['pesan_sukses']) ? $_SESSION['pesan_sukses'] : '';
+$pesan_error  = isset($_SESSION['pesan_error'])  ? $_SESSION['pesan_error']  : '';
+unset($_SESSION['pesan_sukses'], $_SESSION['pesan_error']);
+
+// Mencegah XSS: komentar ditulis pengunjung, jadi WAJIB di-escape saat ditampilkan
+function h($teks) {
+    return htmlspecialchars((string) $teks, ENT_QUOTES, 'UTF-8');
+}
+
+// Filter, pencarian, dan pagination (dari URL: ?status=&q=&page=)
+$per_halaman   = 10;
+$status_valid  = ['menunggu', 'disetujui', 'ditolak'];
+$filter_status = (isset($_GET['status']) && in_array($_GET['status'], $status_valid, true)) ? $_GET['status'] : '';
+$cari          = isset($_GET['q']) ? trim($_GET['q']) : '';
+$halaman       = isset($_GET['page']) ? max(1, (int) $_GET['page']) : 1;
+
+// Jumlah komentar per status (untuk angka di tombol filter dan badge sidebar)
+$jumlah = ['semua' => 0, 'menunggu' => 0, 'disetujui' => 0, 'ditolak' => 0];
+$hasil_jml = mysqli_query($koneksi, "SELECT status, COUNT(*) AS total FROM comments GROUP BY status");
+while ($row = mysqli_fetch_assoc($hasil_jml)) {
+    $jumlah[$row['status']] = (int) $row['total'];
+    $jumlah['semua'] += (int) $row['total'];
+}
+
+// Susun WHERE secara dinamis (tetap memakai prepared statement)
+$where = [];
+$tipe  = '';
+$nilai = [];
+if ($filter_status !== '') {
+    $where[] = "c.status = ?";
+    $tipe   .= 's';
+    $nilai[] = $filter_status;
+}
+if ($cari !== '') {
+    $where[] = "(c.nama LIKE ? OR c.isi LIKE ?)";
+    $tipe   .= 'ss';
+    $like    = '%' . addcslashes($cari, '%_\\') . '%';
+    $nilai[] = $like;
+    $nilai[] = $like;
+}
+$sql_where = $where ? 'WHERE ' . implode(' AND ', $where) : '';
+
+// Hitung total hasil -> jumlah halaman
+$stmt_total = mysqli_prepare($koneksi, "SELECT COUNT(*) AS total FROM comments c $sql_where");
+if ($nilai) {
+    mysqli_stmt_bind_param($stmt_total, $tipe, ...$nilai);
+}
+mysqli_stmt_execute($stmt_total);
+$total_hasil = (int) mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_total))['total'];
+mysqli_stmt_close($stmt_total);
+
+$total_halaman = max(1, (int) ceil($total_hasil / $per_halaman));
+if ($halaman > $total_halaman) {
+    $halaman = $total_halaman;
+}
+$offset = ($halaman - 1) * $per_halaman;
+
+// Ambil komentar satu halaman: yang "menunggu" ditampilkan paling atas
+$sql_komentar = "SELECT c.id, c.nama, c.email, c.isi, c.status, c.created_at, c.moderated_at,
+                        n.title AS judul_berita, u.nama_lengkap AS moderator
+                 FROM comments c
+                 LEFT JOIN news n  ON n.id = c.news_id
+                 LEFT JOIN users u ON u.id = c.moderated_by
+                 $sql_where
+                 ORDER BY (c.status = 'menunggu') DESC, c.created_at DESC, c.id DESC
+                 LIMIT ? OFFSET ?";
+$stmt_komentar = mysqli_prepare($koneksi, $sql_komentar);
+$tipe_lengkap  = $tipe . 'ii';
+$nilai_lengkap = array_merge($nilai, [$per_halaman, $offset]);
+mysqli_stmt_bind_param($stmt_komentar, $tipe_lengkap, ...$nilai_lengkap);
+mysqli_stmt_execute($stmt_komentar);
+$hasil_komentar = mysqli_stmt_get_result($stmt_komentar);
+$daftar_komentar = [];
+while ($row = mysqli_fetch_assoc($hasil_komentar)) {
+    $daftar_komentar[] = $row;
+}
+mysqli_stmt_close($stmt_komentar);
+
+$ada_filter = ($filter_status !== '' || $cari !== '');
+
+// Membuat alamat komentar.php dengan filter yang sedang aktif (+ perubahan tertentu)
+function url_komentar(array $ubah = []) {
+    global $filter_status, $cari, $halaman;
+    $q = array_merge(['status' => $filter_status, 'q' => $cari, 'page' => $halaman], $ubah);
+    $q = array_filter($q, function ($v) { return $v !== '' && $v !== null; });
+    return 'komentar.php' . ($q ? '?' . http_build_query($q) : '');
+}
+
+// Membuat satu tombol moderasi (form kecil berisi token CSRF + aksi + ID komentar)
+function tombol_moderasi($id, $aksi, $ikon, $judul, $warna, $konfirmasi = '') {
+    global $csrf_token, $filter_status, $cari, $halaman;
+    $onsubmit = $konfirmasi !== '' ? ' onsubmit="return confirm(\'' . h($konfirmasi) . '\');"' : '';
+    return '<form action="proses-komentar.php" method="POST" style="display: inline;"' . $onsubmit . '>'
+         . '<input type="hidden" name="csrf_token" value="' . h($csrf_token) . '">'
+         . '<input type="hidden" name="aksi" value="' . h($aksi) . '">'
+         . '<input type="hidden" name="comment_id" value="' . (int) $id . '">'
+         . '<input type="hidden" name="status" value="' . h($filter_status) . '">'
+         . '<input type="hidden" name="q" value="' . h($cari) . '">'
+         . '<input type="hidden" name="page" value="' . (int) $halaman . '">'
+         . '<button type="submit" class="btn btn-outline" style="color: ' . h($warna) . ';" title="' . h($judul) . '">'
+         . '<i class="fa-solid ' . h($ikon) . '"></i></button></form> ';
+}
+
+// Label & tampilan badge untuk tiap status komentar
+$label_status = [
+    'menunggu'  => ['Menunggu',  'badge-scheduled', ''],
+    'disetujui' => ['Disetujui', 'badge-published', ''],
+    'ditolak'   => ['Ditolak',   'badge-draft',     'background: #FEE2E2; color: #B91C1C;'],
+];
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -65,7 +184,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
 
                 <button class="nav-item active" data-target="page-komentar" onclick="navigateTo('page-komentar', this)">
                     <span class="nav-left"><i class="fa-solid fa-comments"></i> Komentar</span>
-                    <span class="nav-badge" id="sidebar-komentar-badge">0</span>
+                    <span class="nav-badge" id="sidebar-komentar-badge"><?= (int) $jumlah['menunggu'] ?></span>
                 </button>
 
                 <button class="nav-item" data-target="page-galeri" onclick="navigateTo('page-galeri', this)">
@@ -178,7 +297,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                     <!-- Notifikasi -->
                     <button class="notif-btn" title="Notifikasi Sistem" onclick="showToast('Tidak ada notifikasi baru dari server.', 'info')">
                         <i class="fa-regular fa-bell"></i>
-                        <span class="notif-badge" id="topbar-notif-badge">0</span>
+                        <span class="notif-badge" id="topbar-notif-badge"><?= (int) $jumlah['menunggu'] ?></span>
                     </button>
 
                     <!-- Profil Admin -->
@@ -226,11 +345,16 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                     <div class="card">
                         <div class="table-toolbar">
                             <div class="filter-pills">
-                                <button class="filter-pill active" onclick="filterStatusTab(this, 'Semua')">Semua (0)</button>
-                                <button class="filter-pill" onclick="filterStatusTab(this, 'Menunggu')">Menunggu (0)</button>
-                                <button class="filter-pill" onclick="filterStatusTab(this, 'Disetujui')">Disetujui (0)</button>
-                                <button class="filter-pill" onclick="filterStatusTab(this, 'Ditolak')">Ditolak (0)</button>
+                                <button type="button" class="filter-pill <?= $filter_status === '' ? 'active' : '' ?>" onclick="location.href='<?= h(url_komentar(['status' => '', 'page' => 1])) ?>'">Semua (<?= $jumlah['semua'] ?>)</button>
+                                <button type="button" class="filter-pill <?= $filter_status === 'menunggu' ? 'active' : '' ?>" onclick="location.href='<?= h(url_komentar(['status' => 'menunggu', 'page' => 1])) ?>'">Menunggu (<?= $jumlah['menunggu'] ?>)</button>
+                                <button type="button" class="filter-pill <?= $filter_status === 'disetujui' ? 'active' : '' ?>" onclick="location.href='<?= h(url_komentar(['status' => 'disetujui', 'page' => 1])) ?>'">Disetujui (<?= $jumlah['disetujui'] ?>)</button>
+                                <button type="button" class="filter-pill <?= $filter_status === 'ditolak' ? 'active' : '' ?>" onclick="location.href='<?= h(url_komentar(['status' => 'ditolak', 'page' => 1])) ?>'">Ditolak (<?= $jumlah['ditolak'] ?>)</button>
                             </div>
+
+                            <form class="toolbar-controls" method="GET" action="komentar.php">
+                                <input type="hidden" name="status" value="<?= h($filter_status) ?>">
+                                <input type="text" class="input-control" name="q" value="<?= h($cari) ?>" placeholder="Cari nama atau isi komentar... (tekan Enter)">
+                            </form>
                         </div>
 
                         <div class="table-responsive">
@@ -246,17 +370,71 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                                     </tr>
                                 </thead>
                                 <tbody>
+                                    <?php if (empty($daftar_komentar)): ?>
                                     <tr>
                                         <td colspan="6">
                                             <div class="empty-state">
                                                 <div class="empty-icon"><i class="fa-regular fa-comments"></i></div>
+                                                <?php if ($ada_filter): ?>
+                                                <h4>Tidak Ada Komentar yang Cocok</h4>
+                                                <p>Coba ubah kata kunci atau status yang dipilih.</p>
+                                                <button class="btn btn-outline" onclick="location.href='komentar.php'">Hapus Filter</button>
+                                                <?php else: ?>
                                                 <h4>Belum Ada Komentar Masuk</h4>
                                                 <p>Komentar dari pembaca portal TanwirNews akan muncul di sini untuk dimoderasi oleh admin.</p>
+                                                <?php endif; ?>
                                             </div>
                                         </td>
                                     </tr>
+                                    <?php else: ?>
+                                    <?php foreach ($daftar_komentar as $i => $k): ?>
+                                    <?php $st = isset($label_status[$k['status']]) ? $label_status[$k['status']] : ['Menunggu', 'badge-scheduled', '']; ?>
+                                    <tr>
+                                        <td><?= $offset + $i + 1 ?></td>
+                                        <td>
+                                            <strong><?= h($k['nama']) ?></strong>
+                                            <div style="font-size: 12px; color: var(--text-muted);"><?= $k['email'] !== null && $k['email'] !== '' ? h($k['email']) : 'Tanpa email' ?></div>
+                                            <div style="font-size: 11px; color: var(--text-muted);"><?= h(date('d M Y, H:i', strtotime($k['created_at']))) ?></div>
+                                        </td>
+                                        <td style="max-width: 360px; white-space: normal; word-break: break-word;"><?= nl2br(h(mb_strimwidth($k['isi'], 0, 240, '…'))) ?></td>
+                                        <td><?= $k['judul_berita'] !== null ? h(mb_strimwidth($k['judul_berita'], 0, 60, '…')) : '<em>(berita dihapus)</em>' ?></td>
+                                        <td>
+                                            <span class="badge <?= h($st[1]) ?>" style="<?= h($st[2]) ?>"><?= h($st[0]) ?></span>
+                                            <?php if (!empty($k['moderator'])): ?>
+                                            <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">oleh <?= h($k['moderator']) ?></div>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td style="text-align: center; white-space: nowrap;">
+                                            <?php if ($k['status'] !== 'disetujui') echo tombol_moderasi($k['id'], 'setujui', 'fa-check', 'Setujui komentar', '#15803D'); ?>
+                                            <?php if ($k['status'] !== 'ditolak') echo tombol_moderasi($k['id'], 'tolak', 'fa-xmark', 'Tolak komentar', '#B45309'); ?>
+                                            <?php echo tombol_moderasi($k['id'], 'hapus', 'fa-trash', 'Hapus komentar', '#B91C1C', 'Hapus komentar ini secara permanen?'); ?>
+                                        </td>
+                                    </tr>
+                                    <?php endforeach; ?>
+                                    <?php endif; ?>
                                 </tbody>
                             </table>
+                        </div>
+
+                        <div class="pagination-bar">
+                            <span>Menampilkan <?= $total_hasil > 0 ? ($offset + 1) . '–' . min($offset + $per_halaman, $total_hasil) : 0 ?> dari <?= $total_hasil ?> komentar</span>
+                            <div class="page-btns">
+                                <?php if ($halaman > 1): ?>
+                                <button type="button" class="page-btn" onclick="location.href='<?= h(url_komentar(['page' => $halaman - 1])) ?>'">&laquo; Sebelumnya</button>
+                                <?php else: ?>
+                                <button type="button" class="page-btn" disabled>&laquo; Sebelumnya</button>
+                                <?php endif; ?>
+
+                                <?php for ($hal = max(1, $halaman - 2); $hal <= min($total_halaman, $halaman + 2); $hal++): ?>
+                                <button type="button" class="page-btn <?= $hal === $halaman ? 'active' : '' ?>" onclick="location.href='<?= h(url_komentar(['page' => $hal])) ?>'"><?= $hal ?></button>
+                                <?php endfor; ?>
+
+                                <?php if ($halaman < $total_halaman): ?>
+                                <button type="button" class="page-btn" onclick="location.href='<?= h(url_komentar(['page' => $halaman + 1])) ?>'">Berikutnya &raquo;</button>
+                                <?php else: ?>
+                                <button type="button" class="page-btn" disabled>Berikutnya &raquo;</button>
+                                <?php endif; ?>
+                            </div>
                         </div>
                     </div>
                 </section>
@@ -264,15 +442,15 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             </main>
 
             <!-- FOOTER MARUN GELAP -->
-            <footer class="admin-footer">
-                <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
-<div class="footer-links">
-    <a href="tentang.php">Tentang</a>
-    <a href="bantuan.php">Bantuan</a>
-    <a href="keamanan.php">Keamanan</a>
-    <a href="kontak.php">Kontak</a>
-</div>
-            </footer>
+<footer class="admin-footer">
+    <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
+    <div class="footer-links">
+        <a href="tentang.php">Tentang</a>
+        <a href="bantuan.php">Bantuan</a>
+        <a href="keamanan.php">Keamanan</a>
+        <a href="kontak.php">Kontak</a>
+    </div>
+</footer>
         </div>
     </div>
 
@@ -698,7 +876,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             e.preventDefault();
             const q = document.getElementById('global-search-input').value.trim();
             if (!q) return;
-            window.location.href = 'berita.php';
+            window.location.href = 'komentar.php?q=' + encodeURIComponent(q);
         }
 
         function showToast(message, type = 'info') {
@@ -721,6 +899,14 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                 setTimeout(() => toast.remove(), 260);
             }, 3400);
         }
+
+        // Pesan dari server (hasil proses-komentar.php)
+        <?php if ($pesan_sukses !== ''): ?>
+        showToast(<?= json_encode($pesan_sukses, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, 'success');
+        <?php endif; ?>
+        <?php if ($pesan_error !== ''): ?>
+        showToast(<?= json_encode($pesan_error, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, 'error');
+        <?php endif; ?>
     </script>
 </body>
 </html>

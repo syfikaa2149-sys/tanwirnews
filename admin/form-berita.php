@@ -1,9 +1,84 @@
 <?php
-require "includes/auth.php";   // pinjam penjaga pintu (sekaligus menyalakan session)
-wajib_login();                 // belum punya gelang? langsung diusir ke login.php
+require "includes/config.php"; // koneksi database -> $koneksi
+require "includes/auth.php";   // penjaga pintu (sekaligus menyalakan session)
+wajib_login();                 // belum login? langsung diusir ke login.php
+
+// Jumlah komentar yang menunggu moderasi (untuk badge sidebar & lonceng)
+require_once "includes/badge.php";
+$komentar_menunggu = hitung_komentar_menunggu($koneksi);
+
+// ------------------------------------------------------------
+// BACKEND 2: data untuk halaman Form Berita (tambah / ubah)
+// ------------------------------------------------------------
+
+// Token CSRF untuk form (dicek ulang di proses-berita.php)
+$csrf_token = buat_csrf_token();
+
+// Pesan flash dari proses-berita.php (tampil sekali, lalu dihapus)
+$pesan_sukses = isset($_SESSION['pesan_sukses']) ? $_SESSION['pesan_sukses'] : '';
+$pesan_error  = isset($_SESSION['pesan_error'])  ? $_SESSION['pesan_error']  : '';
+unset($_SESSION['pesan_sukses'], $_SESSION['pesan_error']);
+
+// Mencegah XSS saat menampilkan data
+function h($teks) {
+    return htmlspecialchars((string) $teks, ENT_QUOTES, 'UTF-8');
+}
+
+// Daftar kategori (untuk filter / dropdown)
+$daftar_kategori = [];
+$hasil_kat = mysqli_query($koneksi, "SELECT id, name FROM categories ORDER BY name ASC");
+while ($row = mysqli_fetch_assoc($hasil_kat)) {
+    $daftar_kategori[] = $row;
+}
+
+// ------------------------------------------------------------
+// Mode tambah (tanpa ?id) atau mode ubah (?id=5)
+// ------------------------------------------------------------
+$news_id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+
+$data = [
+    'title'        => '',
+    'slug'         => '',
+    'content'      => '',
+    'category_id'  => 0,
+    'status'       => 'draft',
+    'published_at' => '',
+    'image'        => '',
+];
+
+// Mode tambah dari halaman lain (mis. tombol "Buat Pengumuman"): kategori terpilih otomatis
+if ($news_id === 0 && isset($_GET['kategori'])) {
+    $data['category_id'] = (int) $_GET['kategori'];
+}
+
+if ($news_id > 0) {
+    $stmt = mysqli_prepare($koneksi, "SELECT title, slug, content, category_id, status, published_at, image
+                                      FROM news WHERE id = ? LIMIT 1");
+    mysqli_stmt_bind_param($stmt, "i", $news_id);
+    mysqli_stmt_execute($stmt);
+    $row = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    mysqli_stmt_close($stmt);
+
+    if (!$row) {
+        $_SESSION['pesan_error'] = "Berita tidak ditemukan.";
+        header("Location: berita.php");
+        exit;
+    }
+
+    $data = [
+        'title'        => $row['title'],
+        'slug'         => $row['slug'],
+        'content'      => $row['content'],
+        'category_id'  => (int) $row['category_id'],
+        'status'       => $row['status'],
+        // format yang dimengerti <input type="datetime-local">
+        'published_at' => $row['published_at'] ? date('Y-m-d\TH:i', strtotime($row['published_at'])) : '',
+        'image'        => (string) $row['image'],
+    ];
+}
 ?>
-<!DOCTYPE php>
-<php lang="id">
+<!DOCTYPE html>
+<html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -65,7 +140,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
 
                 <button class="nav-item" data-target="page-komentar" onclick="navigateTo('page-komentar', this)">
                     <span class="nav-left"><i class="fa-solid fa-comments"></i> Komentar</span>
-                    <span class="nav-badge" id="sidebar-komentar-badge">0</span>
+                    <span class="nav-badge" id="sidebar-komentar-badge"><?= (int) $komentar_menunggu ?></span>
                 </button>
 
                 <button class="nav-item" data-target="page-galeri" onclick="navigateTo('page-galeri', this)">
@@ -178,7 +253,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                     <!-- Notifikasi -->
                     <button class="notif-btn" title="Notifikasi Sistem" onclick="showToast('Tidak ada notifikasi baru dari server.', 'info')">
                         <i class="fa-regular fa-bell"></i>
-                        <span class="notif-badge" id="topbar-notif-badge">0</span>
+                        <span class="notif-badge" id="topbar-notif-badge"><?= (int) $komentar_menunggu ?></span>
                     </button>
 
                     <!-- Profil Admin -->
@@ -218,7 +293,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                 <section id="page-form-berita" class="page-section active">
                     <div class="page-header-row">
                         <div class="page-title-box">
-                            <h2 id="form-berita-heading">Tambah Berita Baru</h2>
+                            <h2 id="form-berita-heading"><?= $news_id > 0 ? 'Ubah Berita' : 'Tambah Berita Baru' ?></h2>
                             <p>Lengkapi informasi berita. Berita berstatus <strong>Draft</strong> tidak akan tampil di halaman publik.</p>
                         </div>
                         <button class="btn btn-outline" onclick="navigateTo('page-berita')">
@@ -227,9 +302,10 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                     </div>
 
                     <!-- Form dengan atribut name & enctype siap untuk PHP Backend 2 -->
-                    <form id="form-kelola-berita" action="proses_berita.php" method="POST" enctype="multipart/form-data" novalidate>
-                        <input type="hidden" name="csrf_token" value="TOKEN_CSRF_BACKEND_2">
-                        <input type="hidden" name="news_id" id="input-news-id" value="">
+                    <form id="form-kelola-berita" action="proses-berita.php" method="POST" enctype="multipart/form-data" novalidate>
+                        <input type="hidden" name="csrf_token" value="<?= h($csrf_token) ?>">
+                        <input type="hidden" name="aksi" value="simpan">
+                        <input type="hidden" name="news_id" id="input-news-id" value="<?= $news_id > 0 ? $news_id : '' ?>">
 
                         <div class="form-layout-grid">
                             <!-- Kolom Kiri: Judul & Konten Utama -->
@@ -243,13 +319,13 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                                 <div class="card-body">
                                     <div class="form-group">
                                         <label class="form-label" for="judul_berita">Judul Berita <span class="req">*</span></label>
-                                        <input type="text" id="judul_berita" name="title" class="form-control" placeholder="Contoh: Kajian Rutin Kitab Kuning Akhir Pekan di Masjid Pondok..." required>
+                                        <input type="text" id="judul_berita" name="title" class="form-control" placeholder="Contoh: Kajian Rutin Kitab Kuning Akhir Pekan di Masjid Pondok..." value="<?= h($data['title']) ?>" maxlength="200" required>
                                         <div class="error-text" id="err-judul">Judul berita wajib diisi minimal 5 karakter.</div>
                                     </div>
 
                                     <div class="form-group">
                                         <label class="form-label" for="slug_berita">Slug URL (Otomatis)</label>
-                                        <input type="text" id="slug_berita" name="slug" class="form-control" placeholder="kajian-rutin-kitab-kuning-akhir-pekan" readonly style="background: #F8FAFC; color: var(--text-muted);">
+                                        <input type="text" id="slug_berita" name="slug" class="form-control" placeholder="kajian-rutin-kitab-kuning-akhir-pekan" value="<?= h($data['slug']) ?>" readonly style="background: #F8FAFC; color: var(--text-muted);">
                                         <div class="form-hint">Digunakan untuk URL ramah SEO pada halaman detail berita pengunjung.</div>
                                     </div>
 
@@ -263,7 +339,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                                             <button type="button" class="btn btn-outline btn-sm" onclick="formatTeks('quote')" title="Kutipan"><i class="fa-solid fa-quote-right"></i></button>
                                             <button type="button" class="btn btn-outline btn-sm" onclick="formatTeks('list')" title="Daftar Poin"><i class="fa-solid fa-list-ul"></i></button>
                                         </div>
-                                        <textarea id="isi_berita" name="content" class="form-control" style="border-radius: 0 0 8px 8px; min-height: 290px;" placeholder="Tuliskan isi lengkap berita, pengumuman, atau liputan kegiatan pondok di sini..." required></textarea>
+                                        <textarea id="isi_berita" name="content" class="form-control" style="border-radius: 0 0 8px 8px; min-height: 290px;" placeholder="Tuliskan isi lengkap berita, pengumuman, atau liputan kegiatan pondok di sini..." required><?= h($data['content']) ?></textarea>
                                         <div class="error-text" id="err-isi">Isi berita tidak boleh kosong.</div>
                                     </div>
                                 </div>
@@ -285,7 +361,13 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                                             <select id="kategori_berita" name="category_id" class="form-control" required>
                                                 <option value="">-- Pilih Kategori --</option>
                                                 <!-- Backend 2: Populate dari tabel categories (id, name) -->
+                                                <?php if (empty($daftar_kategori)): ?>
                                                 <option value="" disabled>Belum ada kategori di database (Isi di menu Kelola Kategori)</option>
+                                                <?php else: ?>
+                                                <?php foreach ($daftar_kategori as $kat): ?>
+                                                <option value="<?= (int) $kat['id'] ?>" <?= $data['category_id'] === (int) $kat['id'] ? 'selected' : '' ?>><?= h($kat['name']) ?></option>
+                                                <?php endforeach; ?>
+                                                <?php endif; ?>
                                             </select>
                                             <div class="error-text" id="err-kategori">Silakan pilih kategori berita.</div>
                                             <div class="form-hint">Relasi ke tabel <code>categories</code>. <a href="javascript:void(0)" onclick="navigateTo('page-kategori')" style="color: var(--primary-red); font-weight: 600;">+ Tambah kategori</a></div>
@@ -294,15 +376,15 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                                         <div class="form-group">
                                             <label class="form-label" for="status_berita">Status Publikasi <span class="req">*</span></label>
                                             <select id="status_berita" name="status" class="form-control" onchange="toggleJadwalInput()">
-                                                <option value="draft">Draft (Simpan Sementara - Tidak Tampil Publik)</option>
-                                                <option value="published">Dipublikasikan (Tampil di Halaman Pengunjung)</option>
-                                                <option value="scheduled">Terjadwal (Publikasi Otomatis)</option>
+                                                <option value="draft"<?= $data['status'] === 'draft' ? ' selected' : '' ?>>Draft (Simpan Sementara - Tidak Tampil Publik)</option>
+                                                <option value="published"<?= $data['status'] === 'published' ? ' selected' : '' ?>>Dipublikasikan (Tampil di Halaman Pengunjung)</option>
+                                                <option value="scheduled"<?= $data['status'] === 'scheduled' ? ' selected' : '' ?>>Terjadwal (Publikasi Otomatis)</option>
                                             </select>
                                         </div>
 
                                         <div class="form-group" id="group-tanggal-publikasi">
                                             <label class="form-label" for="tanggal_publikasi">Tanggal & Waktu</label>
-                                            <input type="datetime-local" id="tanggal_publikasi" name="published_at" class="form-control">
+                                            <input type="datetime-local" id="tanggal_publikasi" name="published_at" class="form-control" value="<?= h($data['published_at']) ?>">
                                         </div>
 
                                         <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 16px;">
@@ -325,6 +407,13 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                                         </div>
                                     </div>
                                     <div class="card-body">
+                                        <?php if ($data['image'] !== ''): ?>
+                                        <div style="margin-bottom: 12px;">
+                                            <div class="form-hint" style="margin-bottom: 6px;">Gambar saat ini</div>
+                                            <img src="<?= h($data['image']) ?>" alt="Gambar berita saat ini" style="width: 100%; max-height: 180px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border-color);">
+                                            <div class="form-hint" style="margin-top: 6px;">Pilih gambar baru di bawah hanya jika ingin menggantinya.</div>
+                                        </div>
+                                        <?php endif; ?>
                                         <div class="upload-dropzone" id="upload-dropzone" onclick="document.getElementById('gambar_berita').click()">
                                             <input type="file" id="gambar_berita" name="image" accept="image/jpeg,image/png,image/webp" style="display: none;" onchange="handleImageUpload(event)">
                                             <div id="upload-placeholder">
@@ -351,15 +440,15 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             </main>
 
             <!-- FOOTER MARUN GELAP -->
-            <footer class="admin-footer">
-                <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
-<div class="footer-links">
-    <a href="tentang.php">Tentang</a>
-    <a href="bantuan.php">Bantuan</a>
-    <a href="keamanan.php">Keamanan</a>
-    <a href="kontak.php">Kontak</a>
-</div>
-            </footer>
+<footer class="admin-footer">
+    <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
+    <div class="footer-links">
+        <a href="tentang.php">Tentang</a>
+        <a href="bantuan.php">Bantuan</a>
+        <a href="keamanan.php">Keamanan</a>
+        <a href="kontak.php">Kontak</a>
+    </div>
+</footer>
         </div>
     </div>
 
@@ -586,6 +675,8 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
         const judulBeritaInput = document.getElementById('judul_berita');
         if (judulBeritaInput) {
             judulBeritaInput.addEventListener('input', function() {
+                // Mode ubah: slug lama dipertahankan supaya alamat berita tidak berubah
+                if (document.getElementById('input-news-id').value) return;
                 const slug = this.value
                     .toLowerCase()
                     .replace(/[^a-z0-9\s-]/g, '')
@@ -659,11 +750,13 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
         const formKelolaBerita = document.getElementById('form-kelola-berita');
         if (formKelolaBerita) {
             formKelolaBerita.addEventListener('submit', function(e) {
-                e.preventDefault();
                 let valid = true;
 
                 const judul = document.getElementById('judul_berita');
                 const isi = document.getElementById('isi_berita');
+                const kategori = document.getElementById('kategori_berita');
+                const status = document.getElementById('status_berita');
+                const tanggal = document.getElementById('tanggal_publikasi');
 
                 if (judul.value.trim().length < 5) {
                     judul.classList.add('is-invalid');
@@ -683,14 +776,38 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                     document.getElementById('err-isi').classList.remove('show');
                 }
 
-                if (!valid) {
-                    showToast('Periksa kembali isian form yang ditandai merah.', 'error');
-                    return;
+                if (!kategori.value) {
+                    kategori.classList.add('is-invalid');
+                    document.getElementById('err-kategori').classList.add('show');
+                    valid = false;
+                } else {
+                    kategori.classList.remove('is-invalid');
+                    document.getElementById('err-kategori').classList.remove('show');
                 }
 
-                showToast('Validasi Frontend lolos! Form siap diproses ke tabel news oleh Backend.', 'success');
+                if (status.value === 'scheduled' && !tanggal.value) {
+                    tanggal.classList.add('is-invalid');
+                    showToast('Status Terjadwal wajib memiliki tanggal & waktu publikasi.', 'error');
+                    valid = false;
+                } else {
+                    tanggal.classList.remove('is-invalid');
+                }
+
+                if (!valid) {
+                    e.preventDefault(); // hanya dihentikan kalau tidak valid
+                    showToast('Periksa kembali isian form yang ditandai merah.', 'error');
+                }
+                // valid -> form dikirim ke proses-berita.php, validasi akhir tetap di server
             });
         }
+
+        // Draft tidak butuh tanggal, jadi kolomnya disembunyikan
+        function toggleJadwalInput() {
+            const status = document.getElementById('status_berita').value;
+            const grup = document.getElementById('group-tanggal-publikasi');
+            if (grup) grup.style.display = (status === 'draft') ? 'none' : '';
+        }
+        toggleJadwalInput();
 
         function bukaPreviewBerita() {
             const judul = document.getElementById('judul_berita').value.trim() || 'Judul Berita Belum Diisi';
@@ -798,7 +915,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             if (type === 'success') icon = 'fa-circle-check';
             if (type === 'error') icon = 'fa-circle-exclamation';
 
-            toast.innerphp = `<i class="fa-solid ${icon}"></i><span>${message}</span>`;
+            toast.innerHTML = `<i class="fa-solid ${icon}"></i><span>${message}</span>`;
             container.appendChild(toast);
 
             setTimeout(() => {
@@ -808,6 +925,14 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                 setTimeout(() => toast.remove(), 260);
             }, 3400);
         }
+
+        // Pesan dari server (hasil proses-berita.php)
+        <?php if ($pesan_sukses !== ''): ?>
+        showToast(<?= json_encode($pesan_sukses, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, 'success');
+        <?php endif; ?>
+        <?php if ($pesan_error !== ''): ?>
+        showToast(<?= json_encode($pesan_error, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, 'error');
+        <?php endif; ?>
     </script>
 </body>
-</php>
+</html>

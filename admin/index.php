@@ -1,6 +1,184 @@
 <?php
+// ============================================================
+// BACKEND (Backend 2): Dashboard Admin
+// Alur: cek login -> ambil data admin -> hitung statistik
+//       -> ambil berita/komentar terbaru -> tampilkan di HTML
+// Semua query di sini hanya MEMBACA data (SELECT).
+// ============================================================
+require "includes/config.php"; // membuka koneksi database -> variabel $koneksi
 require "includes/auth.php";   // pinjam penjaga pintu (sekaligus menyalakan session)
 wajib_login();                 // belum punya gelang? langsung diusir ke login.php
+
+// Pengaman teks sebelum dicetak ke HTML (cegah XSS).
+// function_exists: supaya tidak bentrok kalau fungsi h() dipindah ke file bersama nanti.
+if (!function_exists('h')) {
+    function h($teks) {
+        return htmlspecialchars((string) $teks, ENT_QUOTES, 'UTF-8');
+    }
+}
+
+// Status berita -> [class badge, label] (class badge sudah dibuat Frontend 2)
+function info_status($status) {
+    if ($status === 'published') return ['badge-published', 'Dipublikasikan'];
+    if ($status === 'scheduled') return ['badge-scheduled', 'Terjadwal'];
+    return ['badge-draft', 'Draft'];
+}
+
+// Status komentar -> [class badge, label]
+function info_status_komentar($status) {
+    if ($status === 'disetujui') return ['badge-published', 'Disetujui'];
+    if ($status === 'ditolak')   return ['badge-draft', 'Ditolak'];
+    return ['badge-scheduled', 'Menunggu'];
+}
+
+// ------------------------------------------------------------
+// 1. DATA ADMIN yang sedang login (untuk sapaan & profil di topbar)
+// ------------------------------------------------------------
+$uid  = (int) $_SESSION['user_id'];
+$stmt = mysqli_prepare($koneksi, "SELECT nama_lengkap, role FROM users WHERE id = ? AND status = 'aktif'");
+mysqli_stmt_bind_param($stmt, "i", $uid);
+mysqli_stmt_execute($stmt);
+$admin = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+mysqli_stmt_close($stmt);
+
+// Akun sudah dihapus / dinonaktifkan tapi session masih hidup -> usir keluar
+if (!$admin) {
+    session_unset();
+    session_destroy();
+    header("Location: login.php");
+    exit;
+}
+$nama_depan = explode(' ', trim($admin['nama_lengkap']))[0];
+$label_role = ucfirst($admin['role']);   // 'admin' -> 'Admin', 'editor' -> 'Editor'
+
+// ------------------------------------------------------------
+// 2. STATISTIK untuk 4 kartu
+//    COALESCE(..., 0) supaya hasilnya 0 (bukan NULL) saat tabel masih kosong
+// ------------------------------------------------------------
+$stat_berita = mysqli_fetch_assoc(mysqli_query($koneksi,
+    "SELECT COUNT(*)                                   AS total,
+            COALESCE(SUM(status = 'published'), 0)     AS terbit,
+            COALESCE(SUM(status = 'draft'), 0)         AS draft,
+            COALESCE(SUM(status = 'scheduled'), 0)     AS terjadwal,
+            COALESCE(SUM(views), 0)                    AS dibaca
+     FROM news"));
+
+$stat_komentar = mysqli_fetch_assoc(mysqli_query($koneksi,
+    "SELECT COUNT(*)                                   AS total,
+            COALESCE(SUM(status = 'menunggu'), 0)      AS menunggu
+     FROM comments"));
+
+$total_berita      = (int) $stat_berita['total'];
+$berita_terbit     = (int) $stat_berita['terbit'];
+$berita_draft      = (int) $stat_berita['draft'];
+$berita_terjadwal  = (int) $stat_berita['terjadwal'];
+$total_dibaca      = (int) $stat_berita['dibaca'];   // jumlah views = "pengunjung" (belum ada tabel pengunjung)
+$total_komentar    = (int) $stat_komentar['total'];
+$komentar_menunggu = (int) $stat_komentar['menunggu'];
+
+// ------------------------------------------------------------
+// 3. DAFTAR untuk panel (masing-masing maksimal 5 baris)
+// ------------------------------------------------------------
+// Berita terpopuler: hanya yang sudah terbit, diurutkan dari views terbanyak
+$berita_populer = mysqli_fetch_all(mysqli_query($koneksi,
+    "SELECT n.id, n.title, n.views, c.name AS kategori
+     FROM news n
+     JOIN categories c ON c.id = n.category_id
+     WHERE n.status = 'published'
+     ORDER BY n.views DESC, n.created_at DESC
+     LIMIT 3"), MYSQLI_ASSOC);
+
+// Berita terbaru: semua status (admin boleh melihat draft)
+$berita_terbaru = mysqli_fetch_all(mysqli_query($koneksi,
+    "SELECT n.id, n.title, n.status, n.created_at, c.name AS kategori
+     FROM news n
+     JOIN categories c ON c.id = n.category_id
+     ORDER BY n.created_at DESC
+     LIMIT 5"), MYSQLI_ASSOC);
+
+// Komentar terbaru beserta judul beritanya
+$komentar_terbaru = mysqli_fetch_all(mysqli_query($koneksi,
+    "SELECT cm.nama, cm.isi, cm.status, cm.created_at, n.title AS judul_berita
+     FROM comments cm
+     JOIN news n ON n.id = cm.news_id
+     ORDER BY cm.created_at DESC
+     LIMIT 5"), MYSQLI_ASSOC);
+
+// ------------------------------------------------------------
+// 4. KUNJUNGAN dari tabel `visits` (kolom: news_id, visited_at)
+//    Satu baris = satu kali berita dibuka pengunjung
+// ------------------------------------------------------------
+date_default_timezone_set('Asia/Makassar');   // WITA, sama dengan jam di header dashboard
+
+$total_kunjungan = (int) mysqli_fetch_row(mysqli_query($koneksi, "SELECT COUNT(*) FROM visits"))[0];
+
+// Jumlah kunjungan per tanggal untuk 365 hari terakhir (satu query saja)
+$mulai = date('Y-m-d', strtotime('-364 days'));
+$stmt  = mysqli_prepare($koneksi,
+    "SELECT DATE(visited_at) AS tgl, COUNT(*) AS jml
+     FROM visits
+     WHERE visited_at >= ?
+     GROUP BY DATE(visited_at)");
+mysqli_stmt_bind_param($stmt, "s", $mulai);
+mysqli_stmt_execute($stmt);
+$hasil_visits = mysqli_stmt_get_result($stmt);
+$harian = [];   // contoh: ['2026-11-28' => 14, '2026-11-27' => 9]
+while ($baris = mysqli_fetch_assoc($hasil_visits)) {
+    $harian[$baris['tgl']] = (int) $baris['jml'];
+}
+mysqli_stmt_close($stmt);
+
+$kunjungan_hari_ini = $harian[date('Y-m-d')] ?? 0;
+
+// Susun data per hari (dipakai untuk filter 7 hari & 30 hari)
+function deret_harian($harian, $jumlah_hari) {
+    $labels = []; $values = [];
+    for ($i = $jumlah_hari - 1; $i >= 0; $i--) {
+        $tgl      = date('Y-m-d', strtotime("-$i days"));
+        $labels[] = date('d/m', strtotime($tgl));
+        $values[] = $harian[$tgl] ?? 0;          // hari tanpa kunjungan = 0
+    }
+    return ['labels' => $labels, 'values' => $values];
+}
+
+// Susun data per minggu (filter 3 bulan = 13 minggu terakhir)
+function deret_mingguan($harian, $jumlah_minggu) {
+    $labels = []; $values = [];
+    for ($w = $jumlah_minggu - 1; $w >= 0; $w--) {
+        $total = 0;
+        for ($d = 0; $d < 7; $d++) {
+            $tgl    = date('Y-m-d', strtotime('-' . ($w * 7 + $d) . ' days'));
+            $total += $harian[$tgl] ?? 0;
+        }
+        $labels[] = date('d/m', strtotime('-' . ($w * 7 + 6) . ' days'));   // tanggal awal minggu
+        $values[] = $total;
+    }
+    return ['labels' => $labels, 'values' => $values];
+}
+
+// Susun data per bulan (filter 1 tahun = 12 bulan terakhir)
+function deret_bulanan($harian, $jumlah_bulan) {
+    $nama = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+    $labels = []; $values = [];
+    for ($m = $jumlah_bulan - 1; $m >= 0; $m--) {
+        $awal   = strtotime("first day of -$m months");
+        $prefix = date('Y-m', $awal);
+        $total  = 0;
+        foreach ($harian as $tgl => $jml) {
+            if (strpos($tgl, $prefix) === 0) $total += $jml;
+        }
+        $labels[] = $nama[(int) date('n', $awal) - 1] . ' ' . date('y', $awal);
+        $values[] = $total;
+    }
+    return ['labels' => $labels, 'values' => $values];
+}
+
+$data_chart = [
+    '7'   => deret_harian($harian, 7),
+    '30'  => deret_harian($harian, 30),
+    '90'  => deret_mingguan($harian, 13),
+    '365' => deret_bulanan($harian, 12),
+];
 ?>
 <!DOCTYPE php>
 <php lang="id">
@@ -16,6 +194,29 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <!-- External Stylesheet -->
     <link rel="stylesheet" href="style.css">
+    <style>
+        /* Baris tengah: tinggi kartu mengikuti isinya (tidak ada ruang putih di bawah) */
+        .mid-grid { align-items: start; }
+
+        /* Baris bawah: tinggi baris mengikuti kartu "Aksi Cepat".
+           Kartu Berita Terbaru & Komentar Terbaru tidak memanjang, isinya di-scroll. */
+        .bottom-grid { align-items: stretch; }
+        .bottom-grid > .card { display: flex; flex-direction: column; }
+        .bottom-grid > .card > .card-body.scroll-body {
+            flex: 1 1 0;
+            min-height: 240px;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            scrollbar-width: thin;
+            scrollbar-color: #d1d5db transparent;
+        }
+        .scroll-body::-webkit-scrollbar { width: 6px; }
+        .scroll-body::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 6px; }
+        .scroll-body::-webkit-scrollbar-track { background: transparent; }
+
+        /* Kartu Aksi Cepat: pas dengan isinya */
+        .bottom-grid > .card > .card-body:not(.scroll-body) { flex: 0 0 auto; }
+    </style>
 </head>
 <body>
 
@@ -65,7 +266,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
 
                 <button class="nav-item" data-target="page-komentar" onclick="navigateTo('page-komentar', this)">
                     <span class="nav-left"><i class="fa-solid fa-comments"></i> Komentar</span>
-                    <span class="nav-badge" id="sidebar-komentar-badge">0</span>
+                    <span class="nav-badge" id="sidebar-komentar-badge"><?= $komentar_menunggu ?></span>
                 </button>
 
                 <button class="nav-item" data-target="page-galeri" onclick="navigateTo('page-galeri', this)">
@@ -178,7 +379,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                     <!-- Notifikasi -->
                     <button class="notif-btn" title="Notifikasi Sistem" onclick="showToast('Tidak ada notifikasi baru dari server.', 'info')">
                         <i class="fa-regular fa-bell"></i>
-                        <span class="notif-badge" id="topbar-notif-badge">0</span>
+                        <span class="notif-badge" id="topbar-notif-badge"><?= $komentar_menunggu ?></span>
                     </button>
 
                     <!-- Profil Admin -->
@@ -188,8 +389,8 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                                 <i class="fa-solid fa-user-tie"></i>
                             </div>
                             <div class="profile-meta">
-                                <div class="name">Admin <i class="fa-solid fa-chevron-down" style="font-size: 10px; margin-left: 2px;"></i></div>
-                                <div class="role">Super Admin</div>
+                                <div class="name"><?= h($nama_depan) ?> <i class="fa-solid fa-chevron-down" style="font-size: 10px; margin-left: 2px;"></i></div>
+                                <div class="role"><?= h($label_role) ?></div>
                             </div>
                         </div>
 
@@ -219,7 +420,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                     <div class="page-header-row">
                         <div class="page-title-box">
                             <h2>Dashboard</h2>
-                            <p>Selamat datang kembali, Admin TanwirNews!</p>
+                            <p>Selamat datang kembali, <?= h($nama_depan) ?>!</p>
                         </div>
                         <div class="date-pill" id="live-date-pill">
                             <i class="fa-regular fa-calendar-days"></i>
@@ -234,8 +435,8 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                                 <div class="stat-icon"><i class="fa-solid fa-file-lines"></i></div>
                                 <div class="stat-info">
                                     <span class="label">Total Berita</span>
-                                    <div class="value" id="stat-total-berita">0</div>
-                                    <span class="trend"><i class="fa-solid fa-minus"></i> Belum ada data</span>
+                                    <div class="value" id="stat-total-berita"><?= number_format($total_berita, 0, ',', '.') ?></div>
+                                    <span class="trend"><i class="fa-solid fa-minus"></i> <?= $total_berita === 0 ? 'Belum ada data' : $berita_terbit . ' terbit, ' . $berita_draft . ' draft' ?></span>
                                 </div>
                             </div>
                             <svg class="stat-wave" viewBox="0 0 200 40" preserveAspectRatio="none">
@@ -248,8 +449,8 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                                 <div class="stat-icon"><i class="fa-solid fa-users"></i></div>
                                 <div class="stat-info">
                                     <span class="label">Total Pengunjung</span>
-                                    <div class="value" id="stat-total-pengunjung">0</div>
-                                    <span class="trend"><i class="fa-solid fa-minus"></i> Menunggu integrasi</span>
+                                    <div class="value" id="stat-total-pengunjung"><?= number_format($total_kunjungan, 0, ',', '.') ?></div>
+                                    <span class="trend"><i class="fa-solid fa-minus"></i> <?= number_format($kunjungan_hari_ini, 0, ',', '.') ?> hari ini</span>
                                 </div>
                             </div>
                             <svg class="stat-wave" viewBox="0 0 200 40" preserveAspectRatio="none">
@@ -262,8 +463,8 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                                 <div class="stat-icon"><i class="fa-solid fa-comment-dots"></i></div>
                                 <div class="stat-info">
                                     <span class="label">Total Komentar</span>
-                                    <div class="value" id="stat-total-komentar">0</div>
-                                    <span class="trend"><i class="fa-solid fa-minus"></i> Belum ada data</span>
+                                    <div class="value" id="stat-total-komentar"><?= number_format($total_komentar, 0, ',', '.') ?></div>
+                                    <span class="trend"><i class="fa-solid fa-minus"></i> <?= $komentar_menunggu === 0 ? 'Tidak ada yang menunggu' : $komentar_menunggu . ' menunggu moderasi' ?></span>
                                 </div>
                             </div>
                             <svg class="stat-wave" viewBox="0 0 200 40" preserveAspectRatio="none">
@@ -276,8 +477,8 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                                 <div class="stat-icon"><i class="fa-solid fa-clock"></i></div>
                                 <div class="stat-info">
                                     <span class="label">Berita Terjadwal</span>
-                                    <div class="value" id="stat-berita-terjadwal">0</div>
-                                    <span class="trend"><i class="fa-solid fa-minus"></i> Belum ada jadwal</span>
+                                    <div class="value" id="stat-berita-terjadwal"><?= number_format($berita_terjadwal, 0, ',', '.') ?></div>
+                                    <span class="trend"><i class="fa-solid fa-minus"></i> <?= $berita_terjadwal === 0 ? 'Belum ada jadwal' : 'Menunggu waktu tayang' ?></span>
                                 </div>
                             </div>
                             <svg class="stat-wave" viewBox="0 0 200 40" preserveAspectRatio="none">
@@ -296,47 +497,18 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                                     <span>Statistik Pengunjung</span>
                                 </div>
                                 <div class="filter-pills">
-                                    <button class="filter-pill" onclick="setChartFilter(this)">7 Hari</button>
-                                    <button class="filter-pill active" onclick="setChartFilter(this)">30 Hari</button>
-                                    <button class="filter-pill" onclick="setChartFilter(this)">3 Bulan</button>
-                                    <button class="filter-pill" onclick="setChartFilter(this)">1 Tahun</button>
+                                    <button class="filter-pill" onclick="setChartFilter(this, '7')">7 Hari</button>
+                                    <button class="filter-pill active" onclick="setChartFilter(this, '30')">30 Hari</button>
+                                    <button class="filter-pill" onclick="setChartFilter(this, '90')">3 Bulan</button>
+                                    <button class="filter-pill" onclick="setChartFilter(this, '365')">1 Tahun</button>
                                 </div>
                             </div>
                             <div class="card-body">
                                 <div class="chart-skeleton-box">
-                                    <svg viewBox="0 0 600 180" style="width: 100%; height: 185px;">
-                                        <!-- Grid Lines -->
-                                        <line x1="45" y1="20" x2="585" y2="20" stroke="#E2E8F0" stroke-dasharray="4"/>
-                                        <line x1="45" y1="55" x2="585" y2="55" stroke="#E2E8F0" stroke-dasharray="4"/>
-                                        <line x1="45" y1="90" x2="585" y2="90" stroke="#E2E8F0" stroke-dasharray="4"/>
-                                        <line x1="45" y1="125" x2="585" y2="125" stroke="#E2E8F0" stroke-dasharray="4"/>
-                                        <line x1="45" y1="155" x2="585" y2="155" stroke="#CBD5E1" stroke-width="1.5"/>
-                                        
-                                        <!-- Y Axis Labels -->
-                                        <text x="35" y="24" text-anchor="end" font-size="10" fill="#94A3B8">100</text>
-                                        <text x="35" y="59" text-anchor="end" font-size="10" fill="#94A3B8">75</text>
-                                        <text x="35" y="94" text-anchor="end" font-size="10" fill="#94A3B8">50</text>
-                                        <text x="35" y="129" text-anchor="end" font-size="10" fill="#94A3B8">25</text>
-                                        <text x="35" y="158" text-anchor="end" font-size="10" fill="#94A3B8">0</text>
-
-                                        <!-- Baseline Flat Line (0 Data) -->
-                                        <line x1="55" y1="155" x2="575" y2="155" stroke="#C40000" stroke-width="2.5"/>
-                                        <circle cx="55" cy="155" r="3.5" fill="#C40000"/>
-                                        <circle cx="185" cy="155" r="3.5" fill="#C40000"/>
-                                        <circle cx="315" cy="155" r="3.5" fill="#C40000"/>
-                                        <circle cx="445" cy="155" r="3.5" fill="#C40000"/>
-                                        <circle cx="575" cy="155" r="3.5" fill="#C40000"/>
-
-                                        <!-- X Axis Labels -->
-                                        <text x="55" y="172" text-anchor="middle" font-size="10" fill="#94A3B8">Minggu 1</text>
-                                        <text x="185" y="172" text-anchor="middle" font-size="10" fill="#94A3B8">Minggu 2</text>
-                                        <text x="315" y="172" text-anchor="middle" font-size="10" fill="#94A3B8">Minggu 3</text>
-                                        <text x="445" y="172" text-anchor="middle" font-size="10" fill="#94A3B8">Minggu 4</text>
-                                        <text x="575" y="172" text-anchor="middle" font-size="10" fill="#94A3B8">Hari Ini</text>
-                                    </svg>
-                                    <div class="chart-empty-badge">
+                                    <svg id="chart-visits" viewBox="0 0 600 180" style="width: 100%; height: 185px;"></svg>
+                                    <div class="chart-empty-badge" id="chart-empty" style="display: none;">
                                         <i class="fa-solid fa-chart-line" style="color: var(--primary-red); margin-right: 4px;"></i>
-                                        Grafik siap dihubungkan ke data statistik pengunjung (Backend)
+                                        Belum ada kunjungan pada periode ini
                                     </div>
                                 </div>
                             </div>
@@ -354,11 +526,28 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                                 </button>
                             </div>
                             <div class="card-body">
+                                <?php if (empty($berita_populer)): ?>
                                 <div class="empty-state" style="padding: 36px 16px;">
                                     <div class="empty-icon"><i class="fa-solid fa-ranking-star"></i></div>
                                     <h4>Belum Ada Peringkat Berita</h4>
                                     <p>Daftar berita dengan jumlah pembaca tertinggi akan muncul otomatis setelah artikel diterbitkan.</p>
                                 </div>
+                                <?php else: ?>
+                                <ol style="list-style: none; margin: 0; padding: 0;">
+                                    <?php foreach ($berita_populer as $no => $b): ?>
+                                    <li style="display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border-color);">
+                                        <span style="font-weight: 700; color: var(--primary-red); width: 20px;"><?= $no + 1 ?></span>
+                                        <div style="flex: 1; min-width: 0;">
+                                            <div style="font-size: 13.5px; font-weight: 600; line-height: 1.35;"><?= h($b['title']) ?></div>
+                                            <div style="font-size: 12px; color: var(--text-muted);"><?= h($b['kategori']) ?></div>
+                                        </div>
+                                        <span style="font-size: 12px; color: var(--text-muted); white-space: nowrap;">
+                                            <i class="fa-regular fa-eye"></i> <?= number_format((int) $b['views'], 0, ',', '.') ?>
+                                        </span>
+                                    </li>
+                                    <?php endforeach; ?>
+                                </ol>
+                                <?php endif; ?>
                             </div>
                         </div>
                     </div>
@@ -376,7 +565,8 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                                     Lihat Semua <i class="fa-solid fa-arrow-right"></i>
                                 </button>
                             </div>
-                            <div class="card-body">
+                            <div class="card-body scroll-body">
+                                <?php if (empty($berita_terbaru)): ?>
                                 <div class="empty-state" style="padding: 32px 14px;">
                                     <div class="empty-icon"><i class="fa-regular fa-folder-open"></i></div>
                                     <h4>Belum Ada Berita</h4>
@@ -385,6 +575,22 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                                         <i class="fa-solid fa-plus"></i> Tulis Berita
                                     </button>
                                 </div>
+                                <?php else: ?>
+                                <ul style="list-style: none; margin: 0; padding: 0;">
+                                    <?php foreach ($berita_terbaru as $b): ?>
+                                    <?php [$kelas_badge, $label_badge] = info_status($b['status']); ?>
+                                    <li style="display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border-color);">
+                                        <div style="flex: 1; min-width: 0;">
+                                            <a href="form-berita.php?id=<?= (int) $b['id'] ?>" style="font-size: 13.5px; font-weight: 600; line-height: 1.35; color: inherit; text-decoration: none;"><?= h($b['title']) ?></a>
+                                            <div style="font-size: 12px; color: var(--text-muted);">
+                                                <?= h($b['kategori']) ?> &bull; <?= h(date('d/m/Y H:i', strtotime($b['created_at']))) ?>
+                                            </div>
+                                        </div>
+                                        <span class="badge <?= $kelas_badge ?>"><?= $label_badge ?></span>
+                                    </li>
+                                    <?php endforeach; ?>
+                                </ul>
+                                <?php endif; ?>
                             </div>
                         </div>
 
@@ -399,12 +605,28 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                                     Lihat Semua <i class="fa-solid fa-arrow-right"></i>
                                 </button>
                             </div>
-                            <div class="card-body">
+                            <div class="card-body scroll-body">
+                                <?php if (empty($komentar_terbaru)): ?>
                                 <div class="empty-state" style="padding: 32px 14px;">
                                     <div class="empty-icon"><i class="fa-regular fa-comment-dots"></i></div>
                                     <h4>Belum Ada Komentar</h4>
                                     <p>Komentar pengunjung yang menunggu moderasi akan tampil di panel ini.</p>
                                 </div>
+                                <?php else: ?>
+                                <ul style="list-style: none; margin: 0; padding: 0;">
+                                    <?php foreach ($komentar_terbaru as $k): ?>
+                                    <?php [$kelas_badge, $label_badge] = info_status_komentar($k['status']); ?>
+                                    <li style="display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--border-color);">
+                                        <div style="flex: 1; min-width: 0;">
+                                            <div style="font-size: 13.5px; font-weight: 600;"><?= h($k['nama']) ?></div>
+                                            <div style="font-size: 13px; line-height: 1.4;"><?= h(mb_strimwidth($k['isi'], 0, 80, '...', 'UTF-8')) ?></div>
+                                            <div style="font-size: 12px; color: var(--text-muted);">pada <?= h(mb_strimwidth($k['judul_berita'], 0, 40, '...', 'UTF-8')) ?></div>
+                                        </div>
+                                        <span class="badge <?= $kelas_badge ?>"><?= $label_badge ?></span>
+                                    </li>
+                                    <?php endforeach; ?>
+                                </ul>
+                                <?php endif; ?>
                             </div>
                         </div>
 
@@ -451,15 +673,15 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             </main>
 
             <!-- FOOTER MARUN GELAP -->
-            <footer class="admin-footer">
-                <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
-<div class="footer-links">
-    <a href="tentang.php">Tentang</a>
-    <a href="bantuan.php">Bantuan</a>
-    <a href="keamanan.php">Keamanan</a>
-    <a href="kontak.php">Kontak</a>
-</div>
-            </footer>
+<footer class="admin-footer">
+    <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
+    <div class="footer-links">
+        <a href="tentang.php">Tentang</a>
+        <a href="bantuan.php">Bantuan</a>
+        <a href="keamanan.php">Keamanan</a>
+        <a href="kontak.php">Kontak</a>
+    </div>
+</footer>
         </div>
     </div>
 
@@ -870,9 +1092,10 @@ function prosesLogout() {
             if (modal) modal.classList.add('show');
         }
 
-        function setChartFilter(btn) {
+        function setChartFilter(btn, range) {
             btn.parentElement.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
             btn.classList.add('active');
+            renderChart(range);   // gambar ulang grafik sesuai periode yang dipilih
         }
 
         function filterStatusTab(btn, statusName) {
@@ -908,6 +1131,73 @@ function prosesLogout() {
                 setTimeout(() => toast.remove(), 260);
             }, 3400);
         }
+    </script>
+
+    <!-- ==========================================
+         BACKEND: Data & penggambar grafik statistik pengunjung
+         Data berasal dari tabel `visits` (dihitung di bagian atas file ini)
+         ========================================== -->
+    <script>
+        const DATA_CHART = <?= json_encode($data_chart, JSON_UNESCAPED_UNICODE) ?>;
+
+        // Pembulatan sumbu Y ke angka "rapi" (1, 2, 5, 10, 20, 50, ...)
+        function niceMax(v) {
+            if (v <= 4) return 4;
+            const pangkat = Math.pow(10, Math.floor(Math.log10(v)));
+            for (const k of [1, 2, 5, 10]) {
+                if (v <= k * pangkat) return k * pangkat;
+            }
+            return 10 * pangkat;
+        }
+
+        function renderChart(range) {
+            const svg = document.getElementById('chart-visits');
+            const emptyBadge = document.getElementById('chart-empty');
+            const data = DATA_CHART[range];
+            if (!svg || !data) return;
+
+            const labels = data.labels, values = data.values, n = values.length;
+            const total = values.reduce((a, b) => a + b, 0);
+            const maks = niceMax(Math.max(...values));
+            const X0 = 55, X1 = 575, Y0 = 155, TINGGI = 135;   // area gambar di dalam viewBox 600x180
+
+            const x = i => n === 1 ? (X0 + X1) / 2 : X0 + (X1 - X0) * i / (n - 1);
+            const y = v => Y0 - (v / maks) * TINGGI;
+
+            let out = '';
+
+            // Garis bantu horizontal + angka sumbu Y (0, 25%, 50%, 75%, 100%)
+            for (let g = 0; g <= 4; g++) {
+                const nilai = maks * g / 4;
+                const yy = y(nilai);
+                out += `<line x1="45" y1="${yy}" x2="585" y2="${yy}" stroke="${g === 0 ? '#CBD5E1' : '#E2E8F0'}" ${g === 0 ? 'stroke-width="1.5"' : 'stroke-dasharray="4"'}/>`;
+                out += `<text x="35" y="${yy + 4}" text-anchor="end" font-size="10" fill="#94A3B8">${Math.round(nilai)}</text>`;
+            }
+
+            // Area + garis data
+            const titik = values.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+            out += `<polygon points="${x(0)},${Y0} ${titik} ${x(n - 1)},${Y0}" fill="#C40000" opacity="0.08"/>`;
+            out += `<polyline points="${titik}" fill="none" stroke="#C40000" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+
+            // Titik data + tooltip saat kursor diarahkan
+            values.forEach((v, i) => {
+                const kecil = n <= 14;
+                out += `<circle cx="${x(i)}" cy="${y(v)}" r="${kecil ? 3.5 : 6}" fill="${kecil ? '#C40000' : 'transparent'}"><title>${labels[i]}: ${v} kunjungan</title></circle>`;
+            });
+
+            // Label sumbu X: tampilkan maksimal ~7 label supaya tidak bertumpuk
+            const langkah = Math.max(1, Math.ceil(n / 7));
+            labels.forEach((lb, i) => {
+                if (i % langkah === 0 || i === n - 1) {
+                    out += `<text x="${x(i)}" y="172" text-anchor="middle" font-size="10" fill="#94A3B8">${lb}</text>`;
+                }
+            });
+
+            svg.innerHTML = out;
+            if (emptyBadge) emptyBadge.style.display = total === 0 ? '' : 'none';
+        }
+
+        renderChart('30');   // tampilan awal = filter "30 Hari" (yang aktif)
     </script>
 </body>
 </php>

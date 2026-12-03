@@ -1,6 +1,126 @@
 <?php
+require "includes/config.php"; // koneksi database -> $koneksi
 require "includes/auth.php";   // pinjam penjaga pintu (sekaligus menyalakan session)
 wajib_login();                 // belum punya gelang? langsung diusir ke login.php
+
+// Jumlah komentar yang menunggu moderasi (untuk badge sidebar & lonceng)
+require_once "includes/badge.php";
+$komentar_menunggu = hitung_komentar_menunggu($koneksi);
+
+// ------------------------------------------------------------
+// BACKEND 2: data untuk halaman Pengumuman
+// Pengumuman = berita yang kategorinya "Pengumuman" (tidak ada tabel khusus)
+// ------------------------------------------------------------
+
+// Token CSRF untuk form hapus (dicek ulang di proses-berita.php)
+$csrf_token = buat_csrf_token();
+
+// Pesan flash (tampil sekali, lalu dihapus)
+$pesan_sukses = isset($_SESSION['pesan_sukses']) ? $_SESSION['pesan_sukses'] : '';
+$pesan_error  = isset($_SESSION['pesan_error'])  ? $_SESSION['pesan_error']  : '';
+unset($_SESSION['pesan_sukses'], $_SESSION['pesan_error']);
+
+// Mencegah XSS saat menampilkan data
+function h($teks) {
+    return htmlspecialchars((string) $teks, ENT_QUOTES, 'UTF-8');
+}
+
+// Cari kategori "Pengumuman" (dikenali dari slug-nya)
+$kategori_pengumuman = null;
+$hasil_kat = mysqli_query($koneksi, "SELECT id, name FROM categories WHERE slug = 'pengumuman' LIMIT 1");
+if ($hasil_kat) {
+    $kategori_pengumuman = mysqli_fetch_assoc($hasil_kat);
+}
+$id_kategori = $kategori_pengumuman ? (int) $kategori_pengumuman['id'] : 0;
+
+// Filter, pencarian, pagination (dari URL: ?status=&q=&page=)
+$per_halaman   = 10;
+$status_valid  = ['published', 'draft', 'scheduled'];
+$filter_status = (isset($_GET['status']) && in_array($_GET['status'], $status_valid, true)) ? $_GET['status'] : '';
+$cari          = isset($_GET['q']) ? trim($_GET['q']) : '';
+$halaman       = isset($_GET['page']) ? max(1, (int) $_GET['page']) : 1;
+
+$jumlah           = ['semua' => 0, 'published' => 0, 'draft' => 0, 'scheduled' => 0];
+$daftar_pengumuman = [];
+$total_hasil      = 0;
+$total_halaman    = 1;
+$offset           = 0;
+
+if ($id_kategori > 0) {
+    // Jumlah pengumuman per status (untuk angka di tombol filter)
+    $stmt = mysqli_prepare($koneksi, "SELECT status, COUNT(*) AS total FROM news WHERE category_id = ? GROUP BY status");
+    mysqli_stmt_bind_param($stmt, "i", $id_kategori);
+    mysqli_stmt_execute($stmt);
+    $hasil_jml = mysqli_stmt_get_result($stmt);
+    while ($row = mysqli_fetch_assoc($hasil_jml)) {
+        $jumlah[$row['status']] = (int) $row['total'];
+        $jumlah['semua'] += (int) $row['total'];
+    }
+    mysqli_stmt_close($stmt);
+
+    // WHERE dinamis: selalu dibatasi ke kategori Pengumuman
+    $where = ["n.category_id = ?"];
+    $tipe  = 'i';
+    $nilai = [$id_kategori];
+    if ($filter_status !== '') {
+        $where[] = "n.status = ?";
+        $tipe   .= 's';
+        $nilai[] = $filter_status;
+    }
+    if ($cari !== '') {
+        $where[] = "n.title LIKE ?";
+        $tipe   .= 's';
+        $nilai[] = '%' . addcslashes($cari, '%_\\') . '%';
+    }
+    $sql_where = 'WHERE ' . implode(' AND ', $where);
+
+    // Total hasil -> jumlah halaman
+    $stmt = mysqli_prepare($koneksi, "SELECT COUNT(*) AS total FROM news n $sql_where");
+    mysqli_stmt_bind_param($stmt, $tipe, ...$nilai);
+    mysqli_stmt_execute($stmt);
+    $total_hasil = (int) mysqli_fetch_assoc(mysqli_stmt_get_result($stmt))['total'];
+    mysqli_stmt_close($stmt);
+
+    $total_halaman = max(1, (int) ceil($total_hasil / $per_halaman));
+    if ($halaman > $total_halaman) {
+        $halaman = $total_halaman;
+    }
+    $offset = ($halaman - 1) * $per_halaman;
+
+    // Ambil satu halaman pengumuman
+    $stmt = mysqli_prepare($koneksi, "SELECT n.id, n.title, n.slug, n.status, n.published_at, n.created_at
+                                      FROM news n
+                                      $sql_where
+                                      ORDER BY n.created_at DESC, n.id DESC
+                                      LIMIT ? OFFSET ?");
+    mysqli_stmt_bind_param($stmt, $tipe . 'ii', ...array_merge($nilai, [$per_halaman, $offset]));
+    mysqli_stmt_execute($stmt);
+    $hasil = mysqli_stmt_get_result($stmt);
+    while ($row = mysqli_fetch_assoc($hasil)) {
+        $daftar_pengumuman[] = $row;
+    }
+    mysqli_stmt_close($stmt);
+}
+
+$ada_filter = ($filter_status !== '' || $cari !== '');
+
+// Membuat alamat pengumuman.php dengan filter yang sedang aktif (+ perubahan tertentu)
+function url_pengumuman(array $ubah = []) {
+    global $filter_status, $cari, $halaman;
+    $q = array_merge(['status' => $filter_status, 'q' => $cari, 'page' => $halaman], $ubah);
+    $q = array_filter($q, function ($v) { return $v !== '' && $v !== null; });
+    return 'pengumuman.php' . ($q ? '?' . http_build_query($q) : '');
+}
+
+// Label & kelas badge untuk tiap status
+$label_status = [
+    'published' => ['Dipublikasikan', 'badge-published'],
+    'scheduled' => ['Terjadwal',      'badge-scheduled'],
+    'draft'     => ['Draft',          'badge-draft'],
+];
+
+// Tujuan tombol "Buat Pengumuman": form berita dengan kategori sudah terpilih
+$url_buat = $id_kategori > 0 ? 'form-berita.php?kategori=' . $id_kategori : 'kategori.php';
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -65,7 +185,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
 
                 <button class="nav-item" data-target="page-komentar" onclick="navigateTo('page-komentar', this)">
                     <span class="nav-left"><i class="fa-solid fa-comments"></i> Komentar</span>
-                    <span class="nav-badge" id="sidebar-komentar-badge">0</span>
+                    <span class="nav-badge" id="sidebar-komentar-badge"><?= (int) $komentar_menunggu ?></span>
                 </button>
 
                 <button class="nav-item" data-target="page-galeri" onclick="navigateTo('page-galeri', this)">
@@ -178,7 +298,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                     <!-- Notifikasi -->
                     <button class="notif-btn" title="Notifikasi Sistem" onclick="showToast('Tidak ada notifikasi baru dari server.', 'info')">
                         <i class="fa-regular fa-bell"></i>
-                        <span class="notif-badge" id="topbar-notif-badge">0</span>
+                        <span class="notif-badge" id="topbar-notif-badge"><?= (int) $komentar_menunggu ?></span>
                     </button>
 
                     <!-- Profil Admin -->
@@ -221,34 +341,134 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                             <h2>Pengumuman Pondok</h2>
                             <p>Kelola informasi pengumuman penting dan edaran resmi pondok.</p>
                         </div>
-                        <button class="btn btn-primary" onclick="bukaFormBerita()">
+                        <button class="btn btn-primary" onclick="location.href='<?= h($url_buat) ?>'">
                             <i class="fa-solid fa-bullhorn"></i> Buat Pengumuman
                         </button>
                     </div>
 
                     <div class="card">
+                        <?php if ($id_kategori === 0): ?>
                         <div class="card-body">
                             <div class="empty-state">
                                 <div class="empty-icon"><i class="fa-solid fa-bullhorn"></i></div>
-                                <h4>Belum Ada Pengumuman Aktif</h4>
-                                <p>Gunakan form berita dengan kategori <strong>Pengumuman</strong> untuk menerbitkan informasi resmi.</p>
+                                <h4>Kategori Pengumuman Belum Ada</h4>
+                                <p>Pengumuman adalah berita dengan kategori <strong>Pengumuman</strong>. Buat kategori tersebut dulu di menu Kelola Kategori.</p>
+                                <button class="btn btn-primary" onclick="location.href='kategori.php'">
+                                    <i class="fa-solid fa-tags"></i> Buka Kelola Kategori
+                                </button>
                             </div>
                         </div>
+                        <?php else: ?>
+                        <div class="table-toolbar">
+                            <div class="filter-pills">
+                                <button type="button" class="filter-pill <?= $filter_status === '' ? 'active' : '' ?>" onclick="location.href='<?= h(url_pengumuman(['status' => '', 'page' => 1])) ?>'">Semua (<?= $jumlah['semua'] ?>)</button>
+                                <button type="button" class="filter-pill <?= $filter_status === 'published' ? 'active' : '' ?>" onclick="location.href='<?= h(url_pengumuman(['status' => 'published', 'page' => 1])) ?>'">Dipublikasikan (<?= $jumlah['published'] ?>)</button>
+                                <button type="button" class="filter-pill <?= $filter_status === 'draft' ? 'active' : '' ?>" onclick="location.href='<?= h(url_pengumuman(['status' => 'draft', 'page' => 1])) ?>'">Draft (<?= $jumlah['draft'] ?>)</button>
+                                <button type="button" class="filter-pill <?= $filter_status === 'scheduled' ? 'active' : '' ?>" onclick="location.href='<?= h(url_pengumuman(['status' => 'scheduled', 'page' => 1])) ?>'">Terjadwal (<?= $jumlah['scheduled'] ?>)</button>
+                            </div>
+                            <form class="toolbar-controls" method="GET" action="pengumuman.php">
+                                <input type="hidden" name="status" value="<?= h($filter_status) ?>">
+                                <input type="text" class="input-control" name="q" value="<?= h($cari) ?>" placeholder="Cari judul pengumuman... (tekan Enter)">
+                            </form>
+                        </div>
+
+                        <?php if (empty($daftar_pengumuman)): ?>
+                        <div class="card-body">
+                            <div class="empty-state">
+                                <div class="empty-icon"><i class="fa-solid fa-bullhorn"></i></div>
+                                <?php if ($ada_filter): ?>
+                                <h4>Tidak Ada Pengumuman yang Cocok</h4>
+                                <p>Coba ubah kata kunci atau status yang dipilih.</p>
+                                <button class="btn btn-outline" onclick="location.href='pengumuman.php'">Hapus Filter</button>
+                                <?php else: ?>
+                                <h4>Belum Ada Pengumuman Aktif</h4>
+                                <p>Gunakan form berita dengan kategori <strong>Pengumuman</strong> untuk menerbitkan informasi resmi.</p>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                        <?php else: ?>
+                        <div class="table-responsive">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th style="width: 50px;">No</th>
+                                        <th>Judul Pengumuman</th>
+                                        <th>Status</th>
+                                        <th>Tanggal</th>
+                                        <th style="width: 120px; text-align: center;">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($daftar_pengumuman as $i => $b): ?>
+                                    <?php
+                                        $st  = isset($label_status[$b['status']]) ? $label_status[$b['status']] : ['Draft', 'badge-draft'];
+                                        $tgl = $b['published_at'] ? $b['published_at'] : $b['created_at'];
+                                    ?>
+                                    <tr>
+                                        <td><?= $offset + $i + 1 ?></td>
+                                        <td>
+                                            <strong><?= h($b['title']) ?></strong>
+                                            <div style="font-size: 11px; color: var(--text-muted);"><?= h($b['slug']) ?></div>
+                                        </td>
+                                        <td><span class="badge <?= h($st[1]) ?>"><?= h($st[0]) ?></span></td>
+                                        <td><?= h(date('d M Y, H:i', strtotime($tgl))) ?></td>
+                                        <td style="text-align: center; white-space: nowrap;">
+                                            <button type="button" class="btn btn-outline" title="Ubah pengumuman" onclick="location.href='form-berita.php?id=<?= (int) $b['id'] ?>'">
+                                                <i class="fa-solid fa-pen"></i>
+                                            </button>
+                                            <form action="proses-berita.php" method="POST" style="display: inline;"
+                                                  onsubmit="return confirm('Hapus pengumuman ini? Gambar ikut terhapus dan tindakan tidak bisa dibatalkan.');">
+                                                <input type="hidden" name="csrf_token" value="<?= h($csrf_token) ?>">
+                                                <input type="hidden" name="aksi" value="hapus">
+                                                <input type="hidden" name="news_id" value="<?= (int) $b['id'] ?>">
+                                                <button type="submit" class="btn btn-outline" style="color: #B91C1C;" title="Hapus pengumuman">
+                                                    <i class="fa-solid fa-trash"></i>
+                                                </button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                        <?php endif; ?>
+
+                        <div class="pagination-bar">
+                            <span>Menampilkan <?= $total_hasil > 0 ? ($offset + 1) . '–' . min($offset + $per_halaman, $total_hasil) : 0 ?> dari <?= $total_hasil ?> pengumuman</span>
+                            <div class="page-btns">
+                                <?php if ($halaman > 1): ?>
+                                <button type="button" class="page-btn" onclick="location.href='<?= h(url_pengumuman(['page' => $halaman - 1])) ?>'">&laquo; Sebelumnya</button>
+                                <?php else: ?>
+                                <button type="button" class="page-btn" disabled>&laquo; Sebelumnya</button>
+                                <?php endif; ?>
+
+                                <?php for ($hal = max(1, $halaman - 2); $hal <= min($total_halaman, $halaman + 2); $hal++): ?>
+                                <button type="button" class="page-btn <?= $hal === $halaman ? 'active' : '' ?>" onclick="location.href='<?= h(url_pengumuman(['page' => $hal])) ?>'"><?= $hal ?></button>
+                                <?php endfor; ?>
+
+                                <?php if ($halaman < $total_halaman): ?>
+                                <button type="button" class="page-btn" onclick="location.href='<?= h(url_pengumuman(['page' => $halaman + 1])) ?>'">Berikutnya &raquo;</button>
+                                <?php else: ?>
+                                <button type="button" class="page-btn" disabled>Berikutnya &raquo;</button>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                        <?php endif; ?>
                     </div>
                 </section>
 
             </main>
 
             <!-- FOOTER MARUN GELAP -->
-            <footer class="admin-footer">
-                <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
-<div class="footer-links">
-    <a href="tentang.php">Tentang</a>
-    <a href="bantuan.php">Bantuan</a>
-    <a href="keamanan.php">Keamanan</a>
-    <a href="kontak.php">Kontak</a>
-</div>
-            </footer>
+<footer class="admin-footer">
+    <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
+    <div class="footer-links">
+        <a href="tentang.php">Tentang</a>
+        <a href="bantuan.php">Bantuan</a>
+        <a href="keamanan.php">Keamanan</a>
+        <a href="kontak.php">Kontak</a>
+    </div>
+</footer>
         </div>
     </div>
 
@@ -674,7 +894,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             e.preventDefault();
             const q = document.getElementById('global-search-input').value.trim();
             if (!q) return;
-            window.location.href = 'berita.php';
+            window.location.href = 'pengumuman.php?q=' + encodeURIComponent(q);
         }
 
         function showToast(message, type = 'info') {
@@ -697,6 +917,14 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                 setTimeout(() => toast.remove(), 260);
             }, 3400);
         }
+
+        // Pesan dari server
+        <?php if ($pesan_sukses !== ''): ?>
+        showToast(<?= json_encode($pesan_sukses, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, 'success');
+        <?php endif; ?>
+        <?php if ($pesan_error !== ''): ?>
+        showToast(<?= json_encode($pesan_error, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, 'error');
+        <?php endif; ?>
     </script>
 </body>
 </html>

@@ -1,6 +1,131 @@
 <?php
-require "includes/auth.php";   // pinjam penjaga pintu (sekaligus menyalakan session)
-wajib_login();                 // belum punya gelang? langsung diusir ke login.php
+require "includes/config.php"; // koneksi database -> $koneksi
+require "includes/auth.php";   // penjaga pintu (sekaligus menyalakan session)
+wajib_login();                 // belum login? langsung diusir ke login.php
+
+// Jumlah komentar yang menunggu moderasi (untuk badge sidebar & lonceng)
+require_once "includes/badge.php";
+$komentar_menunggu = hitung_komentar_menunggu($koneksi);
+
+// ------------------------------------------------------------
+// BACKEND 2: data untuk halaman Kelola Berita
+// ------------------------------------------------------------
+
+// Token CSRF untuk form (dicek ulang di proses-berita.php)
+$csrf_token = buat_csrf_token();
+
+// Pesan flash dari proses-berita.php (tampil sekali, lalu dihapus)
+$pesan_sukses = isset($_SESSION['pesan_sukses']) ? $_SESSION['pesan_sukses'] : '';
+$pesan_error  = isset($_SESSION['pesan_error'])  ? $_SESSION['pesan_error']  : '';
+unset($_SESSION['pesan_sukses'], $_SESSION['pesan_error']);
+
+// Mencegah XSS saat menampilkan data
+function h($teks) {
+    return htmlspecialchars((string) $teks, ENT_QUOTES, 'UTF-8');
+}
+
+// Daftar kategori (untuk filter / dropdown)
+$daftar_kategori = [];
+$hasil_kat = mysqli_query($koneksi, "SELECT id, name FROM categories ORDER BY name ASC");
+while ($row = mysqli_fetch_assoc($hasil_kat)) {
+    $daftar_kategori[] = $row;
+}
+
+// ------------------------------------------------------------
+// Filter, pencarian, dan pagination (dari URL: ?status=&kategori=&q=&page=)
+// ------------------------------------------------------------
+$per_halaman     = 10;
+$status_valid    = ['published', 'draft', 'scheduled'];
+$filter_status   = (isset($_GET['status']) && in_array($_GET['status'], $status_valid, true)) ? $_GET['status'] : '';
+$filter_kategori = isset($_GET['kategori']) ? (int) $_GET['kategori'] : 0;
+$cari            = isset($_GET['q']) ? trim($_GET['q']) : '';
+$halaman         = isset($_GET['page']) ? max(1, (int) $_GET['page']) : 1;
+
+// Jumlah berita per status (untuk angka di tombol filter)
+$jumlah = ['semua' => 0, 'published' => 0, 'draft' => 0, 'scheduled' => 0];
+$hasil_jml = mysqli_query($koneksi, "SELECT status, COUNT(*) AS total FROM news GROUP BY status");
+while ($row = mysqli_fetch_assoc($hasil_jml)) {
+    $jumlah[$row['status']] = (int) $row['total'];
+    $jumlah['semua'] += (int) $row['total'];
+}
+
+// Susun WHERE secara dinamis (tetap memakai prepared statement)
+$where  = [];
+$tipe   = '';
+$nilai  = [];
+if ($filter_status !== '') {
+    $where[] = "n.status = ?";
+    $tipe   .= 's';
+    $nilai[] = $filter_status;
+}
+if ($filter_kategori > 0) {
+    $where[] = "n.category_id = ?";
+    $tipe   .= 'i';
+    $nilai[] = $filter_kategori;
+}
+if ($cari !== '') {
+    $where[] = "n.title LIKE ?";
+    $tipe   .= 's';
+    $nilai[] = '%' . addcslashes($cari, '%_\\') . '%';
+}
+$sql_where = $where ? 'WHERE ' . implode(' AND ', $where) : '';
+
+// Hitung total hasil -> jumlah halaman
+$stmt_total = mysqli_prepare($koneksi, "SELECT COUNT(*) AS total FROM news n $sql_where");
+if ($nilai) {
+    mysqli_stmt_bind_param($stmt_total, $tipe, ...$nilai);
+}
+mysqli_stmt_execute($stmt_total);
+$total_hasil = (int) mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_total))['total'];
+mysqli_stmt_close($stmt_total);
+
+$total_halaman = max(1, (int) ceil($total_hasil / $per_halaman));
+if ($halaman > $total_halaman) {
+    $halaman = $total_halaman;
+}
+$offset = ($halaman - 1) * $per_halaman;
+
+// Ambil data berita satu halaman
+$sql_berita = "SELECT n.id, n.title, n.slug, n.image, n.status, n.published_at, n.created_at,
+                      c.name AS kategori
+               FROM news n
+               LEFT JOIN categories c ON c.id = n.category_id
+               $sql_where
+               ORDER BY n.created_at DESC, n.id DESC
+               LIMIT ? OFFSET ?";
+$stmt_berita = mysqli_prepare($koneksi, $sql_berita);
+$tipe_lengkap  = $tipe . 'ii';
+$nilai_lengkap = array_merge($nilai, [$per_halaman, $offset]);
+mysqli_stmt_bind_param($stmt_berita, $tipe_lengkap, ...$nilai_lengkap);
+mysqli_stmt_execute($stmt_berita);
+$hasil_berita = mysqli_stmt_get_result($stmt_berita);
+$daftar_berita = [];
+while ($row = mysqli_fetch_assoc($hasil_berita)) {
+    $daftar_berita[] = $row;
+}
+mysqli_stmt_close($stmt_berita);
+
+$ada_filter = ($filter_status !== '' || $filter_kategori > 0 || $cari !== '');
+
+// Membuat alamat berita.php dengan filter yang sedang aktif (+ perubahan tertentu)
+function url_berita(array $ubah = []) {
+    global $filter_status, $filter_kategori, $cari, $halaman;
+    $q = array_merge([
+        'status'   => $filter_status,
+        'kategori' => $filter_kategori,
+        'q'        => $cari,
+        'page'     => $halaman,
+    ], $ubah);
+    $q = array_filter($q, function ($v) { return $v !== '' && $v !== null && $v !== 0; });
+    return 'berita.php' . ($q ? '?' . http_build_query($q) : '');
+}
+
+// Label & kelas badge untuk tiap status
+$label_status = [
+    'published' => ['Dipublikasikan', 'badge-published'],
+    'scheduled' => ['Terjadwal',      'badge-scheduled'],
+    'draft'     => ['Draft',          'badge-draft'],
+];
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -65,7 +190,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
 
                 <button class="nav-item" data-target="page-komentar" onclick="navigateTo('page-komentar', this)">
                     <span class="nav-left"><i class="fa-solid fa-comments"></i> Komentar</span>
-                    <span class="nav-badge" id="sidebar-komentar-badge">0</span>
+                    <span class="nav-badge" id="sidebar-komentar-badge"><?= (int) $komentar_menunggu ?></span>
                 </button>
 
                 <button class="nav-item" data-target="page-galeri" onclick="navigateTo('page-galeri', this)">
@@ -178,7 +303,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                     <!-- Notifikasi -->
                     <button class="notif-btn" title="Notifikasi Sistem" onclick="showToast('Tidak ada notifikasi baru dari server.', 'info')">
                         <i class="fa-regular fa-bell"></i>
-                        <span class="notif-badge" id="topbar-notif-badge">0</span>
+                        <span class="notif-badge" id="topbar-notif-badge"><?= (int) $komentar_menunggu ?></span>
                     </button>
 
                     <!-- Profil Admin -->
@@ -199,6 +324,9 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                             </button>
                             <button onclick="navigateTo('page-password'); toggleProfileDropdown();">
                                 <i class="fa-solid fa-key"></i> Ganti Password
+                            </button>
+                            <button onclick="window.open('TanwirNews-pengunjung-frontend1/beranda.php', '_blank'); toggleProfileDropdown();">
+                                <i class="fa-solid fa-globe"></i> Lihat Situs
                             </button>
                             <div class="dropdown-divider"></div>
                             <button class="danger" onclick="toggleProfileDropdown(); bukaModalLogout();">
@@ -229,19 +357,22 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                     <div class="card">
                         <div class="table-toolbar">
                             <div class="filter-pills">
-                                <button class="filter-pill active" onclick="filterStatusTab(this, 'Semua')">Semua (0)</button>
-                                <button class="filter-pill" onclick="filterStatusTab(this, 'Dipublikasikan')">Dipublikasikan (0)</button>
-                                <button class="filter-pill" onclick="filterStatusTab(this, 'Draft')">Draft (0)</button>
-                                <button class="filter-pill" onclick="filterStatusTab(this, 'Terjadwal')">Terjadwal (0)</button>
+                                <button type="button" class="filter-pill <?= $filter_status === '' ? 'active' : '' ?>" onclick="location.href='<?= h(url_berita(['status' => '', 'page' => 1])) ?>'">Semua (<?= $jumlah['semua'] ?>)</button>
+                                <button type="button" class="filter-pill <?= $filter_status === 'published' ? 'active' : '' ?>" onclick="location.href='<?= h(url_berita(['status' => 'published', 'page' => 1])) ?>'">Dipublikasikan (<?= $jumlah['published'] ?>)</button>
+                                <button type="button" class="filter-pill <?= $filter_status === 'draft' ? 'active' : '' ?>" onclick="location.href='<?= h(url_berita(['status' => 'draft', 'page' => 1])) ?>'">Draft (<?= $jumlah['draft'] ?>)</button>
+                                <button type="button" class="filter-pill <?= $filter_status === 'scheduled' ? 'active' : '' ?>" onclick="location.href='<?= h(url_berita(['status' => 'scheduled', 'page' => 1])) ?>'">Terjadwal (<?= $jumlah['scheduled'] ?>)</button>
                             </div>
 
-                            <div class="toolbar-controls">
-                                <select class="select-control" aria-label="Filter Kategori">
+                            <form class="toolbar-controls" method="GET" action="berita.php">
+                                <input type="hidden" name="status" value="<?= h($filter_status) ?>">
+                                <select class="select-control" name="kategori" aria-label="Filter Kategori" onchange="this.form.submit()">
                                     <option value="">-- Semua Kategori --</option>
-                                    <!-- Backend: Loop <option value="<?= $cat['id'] ?>"> dari tabel categories -->
+                                    <?php foreach ($daftar_kategori as $kat): ?>
+                                    <option value="<?= (int) $kat['id'] ?>" <?= $filter_kategori === (int) $kat['id'] ? 'selected' : '' ?>><?= h($kat['name']) ?></option>
+                                    <?php endforeach; ?>
                                 </select>
-                                <input type="text" class="input-control" placeholder="Cari judul berita...">
-                            </div>
+                                <input type="text" class="input-control" name="q" value="<?= h($cari) ?>" placeholder="Cari judul berita... (tekan Enter)">
+                            </form>
                         </div>
 
                         <div class="table-responsive">
@@ -258,29 +389,92 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                                     </tr>
                                 </thead>
                                 <tbody id="tbody-berita">
-                                    <!-- Template Struktur Baris & Empty State Siap Backend -->
+                                    <?php if (empty($daftar_berita)): ?>
                                     <tr>
                                         <td colspan="7">
                                             <div class="empty-state">
                                                 <div class="empty-icon"><i class="fa-regular fa-newspaper"></i></div>
+                                                <?php if ($ada_filter): ?>
+                                                <h4>Tidak Ada Berita yang Cocok</h4>
+                                                <p>Coba ubah kata kunci, kategori, atau status yang dipilih.</p>
+                                                <button class="btn btn-outline" onclick="location.href='berita.php'">Hapus Filter</button>
+                                                <?php else: ?>
                                                 <h4>Belum Ada Data Berita</h4>
-                                                <p>Tabel <code>news</code> masih kosong. Klik tombol di bawah untuk membuat berita pertama atau hubungkan dengan query PHP <code>SELECT * FROM news</code>.</p>
+                                                <p>Tabel <code>news</code> masih kosong. Klik tombol di bawah untuk membuat berita pertama.</p>
                                                 <button class="btn btn-primary" onclick="bukaFormBerita()">
                                                     <i class="fa-solid fa-plus"></i> Tambah Berita Baru
                                                 </button>
+                                                <?php endif; ?>
                                             </div>
                                         </td>
                                     </tr>
+                                    <?php else: ?>
+                                    <?php foreach ($daftar_berita as $i => $b): ?>
+                                    <?php
+                                        $st = isset($label_status[$b['status']]) ? $label_status[$b['status']] : ['Draft', 'badge-draft'];
+                                        $tgl = $b['published_at'] ? $b['published_at'] : $b['created_at'];
+                                    ?>
+                                    <tr>
+                                        <td><?= $offset + $i + 1 ?></td>
+                                        <td>
+                                            <?php if (!empty($b['image'])): ?>
+                                            <img src="<?= h($b['image']) ?>" alt="" style="width: 64px; height: 44px; object-fit: cover; border-radius: 6px; display: block;">
+                                            <?php else: ?>
+                                            <div style="width: 64px; height: 44px; border-radius: 6px; background: #F1F5F9; display: flex; align-items: center; justify-content: center; color: #94A3B8;"><i class="fa-regular fa-image"></i></div>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td>
+                                            <strong><?= h($b['title']) ?></strong>
+                                            <div style="font-size: 11px; color: var(--text-muted);"><?= h($b['slug']) ?></div>
+                                        </td>
+                                        <td><?= $b['kategori'] !== null ? h($b['kategori']) : '-' ?></td>
+                                        <td><span class="badge <?= h($st[1]) ?>"><?= h($st[0]) ?></span></td>
+                                        <td><?= h(date('d M Y, H:i', strtotime($tgl))) ?></td>
+                                        <td style="text-align: center; white-space: nowrap;">
+                                            <?php if ($b['status'] === 'published'): ?>
+                                            <!-- Hanya berita published yang punya halaman publik -->
+                                            <button type="button" class="btn btn-outline" title="Lihat di situs" onclick="window.open('TanwirNews-pengunjung-frontend1/detail-berita.php?slug=<?= urlencode($b['slug']) ?>', '_blank')">
+                                                <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                                            </button>
+                                            <?php endif; ?>
+                                            <button type="button" class="btn btn-outline" title="Ubah berita" onclick="location.href='form-berita.php?id=<?= (int) $b['id'] ?>'">
+                                                <i class="fa-solid fa-pen"></i>
+                                            </button>
+                                            <form action="proses-berita.php" method="POST" style="display: inline;"
+                                                  onsubmit="return confirm('Hapus berita ini? Gambar ikut terhapus dan tindakan tidak bisa dibatalkan.');">
+                                                <input type="hidden" name="csrf_token" value="<?= h($csrf_token) ?>">
+                                                <input type="hidden" name="aksi" value="hapus">
+                                                <input type="hidden" name="news_id" value="<?= (int) $b['id'] ?>">
+                                                <button type="submit" class="btn btn-outline" style="color: #B91C1C;" title="Hapus berita">
+                                                    <i class="fa-solid fa-trash"></i>
+                                                </button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                    <?php endforeach; ?>
+                                    <?php endif; ?>
                                 </tbody>
                             </table>
                         </div>
 
                         <div class="pagination-bar">
-                            <span>Menampilkan 0 dari 0 data berita</span>
+                            <span>Menampilkan <?= $total_hasil > 0 ? ($offset + 1) . '–' . min($offset + $per_halaman, $total_hasil) : 0 ?> dari <?= $total_hasil ?> data berita</span>
                             <div class="page-btns">
-                                <button class="page-btn" disabled>&laquo; Sebelumnya</button>
-                                <button class="page-btn active">1</button>
-                                <button class="page-btn" disabled>Berikutnya &raquo;</button>
+                                <?php if ($halaman > 1): ?>
+                                <button type="button" class="page-btn" onclick="location.href='<?= h(url_berita(['page' => $halaman - 1])) ?>'">&laquo; Sebelumnya</button>
+                                <?php else: ?>
+                                <button type="button" class="page-btn" disabled>&laquo; Sebelumnya</button>
+                                <?php endif; ?>
+
+                                <?php for ($hal = max(1, $halaman - 2); $hal <= min($total_halaman, $halaman + 2); $hal++): ?>
+                                <button type="button" class="page-btn <?= $hal === $halaman ? 'active' : '' ?>" onclick="location.href='<?= h(url_berita(['page' => $hal])) ?>'"><?= $hal ?></button>
+                                <?php endfor; ?>
+
+                                <?php if ($halaman < $total_halaman): ?>
+                                <button type="button" class="page-btn" onclick="location.href='<?= h(url_berita(['page' => $halaman + 1])) ?>'">Berikutnya &raquo;</button>
+                                <?php else: ?>
+                                <button type="button" class="page-btn" disabled>Berikutnya &raquo;</button>
+                                <?php endif; ?>
                             </div>
                         </div>
                     </div>
@@ -289,15 +483,15 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             </main>
 
             <!-- FOOTER MARUN GELAP -->
-            <footer class="admin-footer">
-                <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
-<div class="footer-links">
-    <a href="tentang.php">Tentang</a>
-    <a href="bantuan.php">Bantuan</a>
-    <a href="keamanan.php">Keamanan</a>
-    <a href="kontak.php">Kontak</a>
-</div>
-            </footer>
+<footer class="admin-footer">
+    <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
+    <div class="footer-links">
+        <a href="tentang.php">Tentang</a>
+        <a href="bantuan.php">Bantuan</a>
+        <a href="keamanan.php">Keamanan</a>
+        <a href="kontak.php">Kontak</a>
+    </div>
+</footer>
         </div>
     </div>
 
@@ -723,7 +917,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             e.preventDefault();
             const q = document.getElementById('global-search-input').value.trim();
             if (!q) return;
-            window.location.href = 'berita.php';
+            window.location.href = 'berita.php?q=' + encodeURIComponent(q);
         }
 
         function showToast(message, type = 'info') {
@@ -746,6 +940,14 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                 setTimeout(() => toast.remove(), 260);
             }, 3400);
         }
+
+        // Pesan dari server (hasil proses-berita.php)
+        <?php if ($pesan_sukses !== ''): ?>
+        showToast(<?= json_encode($pesan_sukses, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, 'success');
+        <?php endif; ?>
+        <?php if ($pesan_error !== ''): ?>
+        showToast(<?= json_encode($pesan_error, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, 'error');
+        <?php endif; ?>
     </script>
 </body>
 </html>

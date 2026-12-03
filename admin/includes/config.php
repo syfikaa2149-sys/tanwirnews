@@ -27,3 +27,16 @@ try {
     error_log("Koneksi database gagal: " . $e->getMessage());
     die("Maaf, sistem sedang bermasalah. Silakan coba beberapa saat lagi.");
 }
+// ---- Tayangkan otomatis berita terjadwal yang waktunya sudah tiba ----
+try {
+    date_default_timezone_set('Asia/Makassar');          // WITA, sama dengan jam di admin
+    $sekarang = date('Y-m-d H:i:s');
+    $stmt = mysqli_prepare($koneksi,
+        "UPDATE news SET status = 'published'
+         WHERE status = 'scheduled' AND published_at IS NOT NULL AND published_at <= ?");
+    mysqli_stmt_bind_param($stmt, "s", $sekarang);
+    mysqli_stmt_execute($stmt);
+    mysqli_stmt_close($stmt);
+} catch (mysqli_sql_exception $e) {
+    error_log("Gagal menayangkan berita terjadwal: " . $e->getMessage());
+}

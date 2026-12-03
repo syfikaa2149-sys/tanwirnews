@@ -1,25 +1,13 @@
 <?php
-require "includes/auth.php";     // pinjam penjaga pintu
-wajib_login();                   // wajib login untuk melihat halaman ini
-
-// Ambil pesan titipan dari proses_ganti_password.php / proses_admin.php (kalau ada)
-$pesan_error  = '';
-$pesan_sukses = '';
-if (isset($_SESSION['flash_error'])) {
-    $pesan_error = $_SESSION['flash_error'];
-    unset($_SESSION['flash_error']);        // buang supaya hanya tampil sekali
-}
-if (isset($_SESSION['flash_sukses'])) {
-    $pesan_sukses = $_SESSION['flash_sukses'];
-    unset($_SESSION['flash_sukses']);
-}
+require "includes/auth.php";   // pinjam penjaga pintu (sekaligus menyalakan session)
+wajib_login();                 // belum punya gelang? langsung diusir ke login.php
 ?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Dashboard - TanwirNews</title>
+    <title>Kontak Pengembang & Redaksi - TanwirNews</title>
     <!-- Google Fonts: Plus Jakarta Sans & Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -129,7 +117,7 @@ if (isset($_SESSION['flash_sukses'])) {
                     </div>
                 </div>
 
-                <button class="nav-item active" data-target="page-password" onclick="navigateTo('page-password', this)">
+                <button class="nav-item" data-target="page-password" onclick="navigateTo('page-password', this)">
                     <span class="nav-left"><i class="fa-solid fa-lock"></i> Ganti Password</span>
                 </button>
 
@@ -225,61 +213,110 @@ if (isset($_SESSION['flash_sukses'])) {
             <main class="content-body">
 
                 <!-- ==========================================
-                     VIEW 13: GANTI PASSWORD
+                     HALAMAN KONTAK & DUKUNGAN TEKNIS
                      ========================================== -->
-                <section id="page-password" class="page-section active">
+                <section id="page-kontak" class="page-section active">
                     <div class="page-header-row">
                         <div class="page-title-box">
-                            <h2>Ganti Password Admin</h2>
-                            <p>Perbarui kata sandi akun Anda secara berkala untuk menjaga keamanan akses.</p>
+                            <h2>Kontak Redaksi &amp; Dukungan Teknis</h2>
+                            <p>Hubungi tim redaksi portal pondok atau tim pengembang sistem jika mengalami kendala teknis.</p>
                         </div>
+                        <button class="btn btn-outline" onclick="navigateTo('page-dashboard')">
+                            <i class="fa-solid fa-arrow-left"></i> Kembali ke Dashboard
+                        </button>
                     </div>
 
-                    <div class="card" style="max-width: 520px;">
-                        <div class="card-body">
-                            <?php if ($pesan_error !== '') { ?>
-    <div style="background:#FEF2F2; border:1px solid #FECACA; color:#B91C1C; padding:10px 12px; border-radius:8px; font-size:13px; margin-bottom:16px;">
-        <?php echo htmlspecialchars($pesan_error); ?>
-    </div>
-<?php } ?>
-<?php if ($pesan_sukses !== '') { ?>
-    <div style="background:#F0FDF4; border:1px solid #BBF7D0; color:#15803D; padding:10px 12px; border-radius:8px; font-size:13px; margin-bottom:16px;">
-        <?php echo htmlspecialchars($pesan_sukses); ?>
-    </div>
-<?php } ?>
-                            <form id="form-ganti-password" action="proses_ganti_password.php" method="POST" novalidate>
-                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(buat_csrf_token()); ?>">
-                                <div class="form-group">
-                                    <label class="form-label">Password Lama <span class="req">*</span></label>
-                                    <input type="password" id="pass_lama" name="old_password" class="form-control" placeholder="Masukkan password saat ini..." required>
+                    <div class="two-col-crud">
+                        <!-- Informasi Kontak -->
+                        <div class="card">
+                            <div class="card-header-red">
+                                <div class="title">
+                                    <i class="fa-solid fa-address-book"></i>
+                                    <span>Informasi Kontak Resmi</span>
                                 </div>
-                                <div class="form-group">
-                                    <label class="form-label">Password Baru <span class="req">*</span></label>
-                                    <input type="password" id="pass_baru" name="new_password" class="form-control" placeholder="Minimal 8 karakter..." required>
+                            </div>
+                            <div class="card-body" style="display: flex; flex-direction: column; gap: 16px; font-size: 13.5px; color: #334155;">
+                                <div style="display: flex; gap: 12px; align-items: flex-start;">
+                                    <div class="stat-icon" style="width: 38px; height: 38px; border-radius: 8px; background: #FEE2E2; color: var(--primary-red); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                                        <i class="fa-solid fa-mosque"></i>
+                                    </div>
+                                    <div>
+                                        <div style="font-weight: 700; color: var(--text-dark);">Sekretariat Redaksi TanwirNews</div>
+                                        <div style="color: var(--text-muted);">Kompleks Pondok Pesantren &amp; Pusat Informasi</div>
+                                    </div>
                                 </div>
-                                <div class="form-group">
-                                    <label class="form-label">Konfirmasi Password Baru <span class="req">*</span></label>
-                                    <input type="password" id="pass_konfirmasi" name="confirm_password" class="form-control" placeholder="Ulangi password baru..." required>
+
+                                <div style="display: flex; gap: 12px; align-items: flex-start;">
+                                    <div class="stat-icon" style="width: 38px; height: 38px; border-radius: 8px; background: #DBEAFE; color: #2563EB; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                                        <i class="fa-solid fa-envelope"></i>
+                                    </div>
+                                    <div>
+                                        <div style="font-weight: 700; color: var(--text-dark);">Email Dukungan</div>
+                                        <div style="color: var(--text-muted);">tanwirsekolah2022@gmail.com</div>
+                                    </div>
                                 </div>
-                                <button type="submit" class="btn btn-primary">
-                                    <i class="fa-solid fa-key"></i> Perbarui Password
-                                </button>
-                            </form>
+
+                                <div style="display: flex; gap: 12px; align-items: flex-start;">
+                                    <div class="stat-icon" style="width: 38px; height: 38px; border-radius: 8px; background: #DCFCE7; color: #16A34A; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                                        <i class="fa-brands fa-whatsapp"></i>
+                                    </div>
+                                    <div>
+                                        <div style="font-weight: 700; color: var(--text-dark);">WhatsApp Tim Teknis (XII PPLG)</div>
+                                        <div style="color: var(--text-muted);">+62 813-5621-040 (Senin - Sabtu, 08.00 - 16.00 WITA)</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Form Kirim Pesan / Laporan Kendala -->
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="card-title">
+                                    <i class="fa-solid fa-paper-plane"></i>
+                                    <span>Kirim Pesan atau Laporan Kendala</span>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <form id="form-kontak-bantuan" onsubmit="event.preventDefault(); showToast('Pesan berhasil dikirim ke Tim Pengembang TanwirNews.', 'success'); this.reset();">
+                                    <div class="form-group">
+                                        <label class="form-label" for="kontak_nama">Nama Pengirim <span class="req">*</span></label>
+                                        <input type="text" id="kontak_nama" class="form-control" placeholder="Nama lengkap admin / staf..." required>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label class="form-label" for="kontak_kategori">Topik Pesan <span class="req">*</span></label>
+                                        <select id="kontak_kategori" class="form-control" required>
+                                            <option value="teknis">Kendala Teknis Dashboard</option>
+                                            <option value="akun">Reset Akun &amp; Hak Akses</option>
+                                            <option value="redaksi">Koordinasi Publikasi Berita</option>
+                                            <option value="lainnya">Saran &amp; Masukan Fitur</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label class="form-label" for="kontak_pesan">Detail Pesan <span class="req">*</span></label>
+                                        <textarea id="kontak_pesan" class="form-control" style="min-height: 120px;" placeholder="Jelaskan kendala atau pertanyaan Anda secara rinci..." required></textarea>
+                                    </div>
+
+                                    <button type="submit" class="btn btn-primary">
+                                        <i class="fa-solid fa-paper-plane"></i> Kirim Pesan
+                                    </button>
+                                </form>
+                            </div>
                         </div>
                     </div>
                 </section>
-
-            </main>
+</main>
 
             <!-- FOOTER MARUN GELAP -->
             <footer class="admin-footer">
                 <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
-<div class="footer-links">
-    <a href="tentang.php">Tentang</a>
-    <a href="bantuan.php">Bantuan</a>
-    <a href="keamanan.php">Keamanan</a>
-    <a href="kontak.php">Kontak</a>
-</div>
+                <div class="footer-links">
+                    <a href="tentang.php">Tentang</a>
+                    <a href="bantuan.php">Bantuan</a>
+                    <a href="keamanan.php">Keamanan</a>
+                    <a href="kontak.php">Kontak</a>
+                </div>
             </footer>
         </div>
     </div>
@@ -343,8 +380,7 @@ if (isset($_SESSION['flash_sukses'])) {
                 <h3>Tambah Akun Admin</h3>
                 <button class="modal-close" onclick="tutupModal('modal-admin')">&times;</button>
             </div>
-            <form action="proses_admin.php" method="POST">
-                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(buat_csrf_token()); ?>">
+            <form action="proses_admin.php" method="POST" onsubmit="event.preventDefault(); tutupModal('modal-admin'); showToast('Form siap dikirim ke Backend (tabel users).', 'success');">
                 <div class="modal-body">
                     <div class="form-group">
                         <label class="form-label">Nama Lengkap <span class="req">*</span></label>
@@ -354,10 +390,6 @@ if (isset($_SESSION['flash_sukses'])) {
                         <label class="form-label">Username <span class="req">*</span></label>
                         <input type="text" name="username" class="form-control" placeholder="Username login..." required>
                     </div>
-                    <div class="form-group">
-    <label class="form-label">Email (opsional)</label>
-    <input type="email" name="email" class="form-control" placeholder="nama@contoh.com">
-</div>
                     <div class="form-group" style="margin-bottom: 0;">
                         <label class="form-label">Password Awal <span class="req">*</span></label>
                         <input type="password" name="password" class="form-control" placeholder="Password..." required>
@@ -391,7 +423,11 @@ if (isset($_SESSION['flash_sukses'])) {
             'page-riwayat': 'riwayat.php',
             'page-backup': 'backup.php',
             'page-pengaturan': 'pengaturan.php',
-            'page-password': 'password.php'
+            'page-password': 'password.php',
+            'page-tentang': 'tentang.php',
+            'page-bantuan': 'bantuan.php',
+            'page-keamanan': 'keamanan.php',
+            'page-kontak': 'kontak.php'
         };
 
         // 1. Live Tanggal & Waktu WITA pada Header Dashboard
@@ -670,17 +706,19 @@ if (isset($_SESSION['flash_sukses'])) {
 
         const formGantiPassword = document.getElementById('form-ganti-password');
         if (formGantiPassword) {
-formGantiPassword.addEventListener('submit', function(e) {
-    const lama = document.getElementById('pass_lama').value;
-    const baru = document.getElementById('pass_baru').value;
-    const konf = document.getElementById('pass_konfirmasi').value;
+            formGantiPassword.addEventListener('submit', function(e) {
+                e.preventDefault();
+                const lama = document.getElementById('pass_lama').value;
+                const baru = document.getElementById('pass_baru').value;
+                const konf = document.getElementById('pass_konfirmasi').value;
 
-    if (!lama || baru.length < 8 || baru !== konf) {
-        e.preventDefault();   // tahan form HANYA kalau isiannya bermasalah
-        showToast('Pastikan password lama diisi, password baru min. 8 karakter, dan konfirmasi cocok.', 'error');
-    }
-    // kalau semuanya benar: biarkan form terkirim ke proses_ganti_password.php
-});
+                if (!lama || baru.length < 8 || baru !== konf) {
+                    showToast('Pastikan password lama diisi, password baru min. 8 karakter, dan konfirmasi cocok.', 'error');
+                    return;
+                }
+                showToast('Validasi Password lolos! Siap diproses Backend.', 'success');
+                this.reset();
+            });
         }
 
         // 12. Utilitas UI Lainnya

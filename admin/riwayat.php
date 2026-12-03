@@ -3,74 +3,77 @@ require "includes/auth.php";
 require "includes/config.php";
 wajib_login();
 
+// Jumlah komentar yang menunggu moderasi (untuk badge sidebar & lonceng)
+require_once "includes/badge.php";
+$komentar_menunggu = hitung_komentar_menunggu($koneksi);
+
+// Mencegah XSS saat menampilkan data
+function h($teks) {
+    return htmlspecialchars((string) $teks, ENT_QUOTES, 'UTF-8');
+}
+
 /* ============================================================
-   QUERY ACTIVITY LOGS + FILTER + PAGINATION
+   BACKEND 2: QUERY ACTIVITY LOGS + FILTER AKSI + PENCARIAN + PAGINATION
+   Parameter URL: ?aksi=&q=&hal=
    ============================================================ */
 
-$filter_aksi = isset($_GET['aksi']) ? trim($_GET['aksi']) : '';
-$allowed_aksi = ['login', 'tambah', 'ubah', 'hapus'];
+// Filter aksi (hanya nilai yang ada di enum database yang diterima)
+$allowed_aksi = ['login', 'logout', 'tambah', 'ubah', 'hapus'];
+$filter_aksi  = isset($_GET['aksi']) ? trim($_GET['aksi']) : '';
 if ($filter_aksi !== '' && !in_array($filter_aksi, $allowed_aksi, true)) {
     $filter_aksi = '';
 }
 
+// Pencarian: keterangan, nama tabel, username, atau nama lengkap pengguna
+$cari = isset($_GET['q']) ? trim($_GET['q']) : '';
+
 $per_page = 15;
-$halaman  = isset($_GET['hal']) ? max(1, (int)$_GET['hal']) : 1;
-$offset   = ($halaman - 1) * $per_page;
+$halaman  = isset($_GET['hal']) ? max(1, (int) $_GET['hal']) : 1;
 
-// Hitung total
-$sql_count = "SELECT COUNT(*) AS total
-              FROM activity_logs al
-              LEFT JOIN users u ON al.user_id = u.id";
-$params_count = [];
-$types_count  = '';
-
+// Susun WHERE secara dinamis (tetap memakai prepared statement)
+$where = [];
+$tipe  = '';
+$nilai = [];
 if ($filter_aksi !== '') {
-    $sql_count .= " WHERE al.aksi = ?";
-    $params_count[] = $filter_aksi;
-    $types_count = 's';
+    $where[] = "al.aksi = ?";
+    $tipe   .= 's';
+    $nilai[] = $filter_aksi;
 }
+if ($cari !== '') {
+    $where[] = "(al.keterangan LIKE ? OR al.nama_tabel LIKE ? OR u.username LIKE ? OR u.nama_lengkap LIKE ?)";
+    $tipe   .= 'ssss';
+    $like    = '%' . addcslashes($cari, '%_\\') . '%';
+    array_push($nilai, $like, $like, $like, $like);
+}
+$sql_where = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 
-$stmt_count = mysqli_prepare($koneksi, $sql_count);
-if ($types_count !== '') {
-    mysqli_stmt_bind_param($stmt_count, $types_count, ...$params_count);
+// Hitung total hasil -> jumlah halaman
+$stmt_count = mysqli_prepare($koneksi, "SELECT COUNT(*) AS total
+                                        FROM activity_logs al
+                                        LEFT JOIN users u ON al.user_id = u.id
+                                        $sql_where");
+if ($nilai) {
+    mysqli_stmt_bind_param($stmt_count, $tipe, ...$nilai);
 }
 mysqli_stmt_execute($stmt_count);
-$hasil_count = mysqli_stmt_get_result($stmt_count);
-$row_count   = mysqli_fetch_assoc($hasil_count);
-$total_rows  = (int)$row_count['total'];
+$total_rows = (int) mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_count))['total'];
 mysqli_stmt_close($stmt_count);
 
-$total_halaman = max(1, (int)ceil($total_rows / $per_page));
-
-// Ambil data
-$sql = "SELECT 
-            al.id,
-            al.aksi,
-            al.nama_tabel,
-            al.record_id,
-            al.keterangan,
-            al.created_at,
-            u.username,
-            u.nama_lengkap
-        FROM activity_logs al
-        LEFT JOIN users u ON al.user_id = u.id";
-
-$params = [];
-$types  = '';
-
-if ($filter_aksi !== '') {
-    $sql .= " WHERE al.aksi = ?";
-    $params[] = $filter_aksi;
-    $types = 's';
+$total_halaman = max(1, (int) ceil($total_rows / $per_page));
+if ($halaman > $total_halaman) {   // ?hal= melebihi batas -> pakai halaman terakhir
+    $halaman = $total_halaman;
 }
+$offset = ($halaman - 1) * $per_page;
 
-$sql .= " ORDER BY al.created_at DESC LIMIT ? OFFSET ?";
-$params[] = $per_page;
-$params[] = $offset;
-$types   .= 'ii';
-
-$stmt = mysqli_prepare($koneksi, $sql);
-mysqli_stmt_bind_param($stmt, $types, ...$params);
+// Ambil satu halaman log (terbaru di atas; id dipakai sebagai pembeda kalau waktunya sama)
+$stmt = mysqli_prepare($koneksi, "SELECT al.id, al.aksi, al.nama_tabel, al.record_id, al.keterangan, al.created_at,
+                                         u.username, u.nama_lengkap
+                                  FROM activity_logs al
+                                  LEFT JOIN users u ON al.user_id = u.id
+                                  $sql_where
+                                  ORDER BY al.created_at DESC, al.id DESC
+                                  LIMIT ? OFFSET ?");
+mysqli_stmt_bind_param($stmt, $tipe . 'ii', ...array_merge($nilai, [$per_page, $offset]));
 mysqli_stmt_execute($stmt);
 $hasil = mysqli_stmt_get_result($stmt);
 
@@ -80,13 +83,30 @@ while ($row = mysqli_fetch_assoc($hasil)) {
 }
 mysqli_stmt_close($stmt);
 
+$ada_filter = ($filter_aksi !== '' || $cari !== '');
+
+// Membuat alamat riwayat.php dengan filter yang sedang aktif (+ perubahan tertentu)
+function url_riwayat(array $ubah = []) {
+    global $filter_aksi, $cari, $halaman;
+    $q = array_merge(['aksi' => $filter_aksi, 'q' => $cari, 'hal' => $halaman], $ubah);
+    $q = array_filter($q, function ($v) { return $v !== '' && $v !== null; });
+    return 'riwayat.php' . ($q ? '?' . http_build_query($q) : '');
+}
+
 function badge_aksi($aksi) {
     switch ($aksi) {
         case 'login':  return 'badge-published';
         case 'tambah': return 'badge-scheduled';
-        case 'ubah':   return 'badge-draft';
-        case 'hapus':  return 'badge-draft';   // pakai yang sudah ada di style.css
-        default:       return 'badge-draft';
+        default:       return 'badge-draft';   // ubah, hapus, logout: pakai yang sudah ada di style.css
+    }
+}
+
+// Warna tambahan supaya hapus dan logout mudah dibedakan dari "ubah"
+function style_aksi($aksi) {
+    switch ($aksi) {
+        case 'hapus':  return 'background: #FEE2E2; color: #B91C1C;';
+        case 'logout': return 'background: #E2E8F0; color: #475569;';
+        default:       return '';
     }
 }
 ?>
@@ -143,7 +163,7 @@ function badge_aksi($aksi) {
 
             <button class="nav-item" data-target="page-komentar" onclick="navigateTo('page-komentar', this)">
                 <span class="nav-left"><i class="fa-solid fa-comments"></i> Komentar</span>
-                <span class="nav-badge" id="sidebar-komentar-badge">0</span>
+                <span class="nav-badge" id="sidebar-komentar-badge"><?= (int) $komentar_menunggu ?></span>
             </button>
 
             <button class="nav-item" data-target="page-galeri" onclick="navigateTo('page-galeri', this)">
@@ -244,7 +264,7 @@ function badge_aksi($aksi) {
             <div class="topbar-right">
                 <button class="notif-btn" title="Notifikasi Sistem" onclick="showToast('Tidak ada notifikasi baru dari server.', 'info')">
                     <i class="fa-regular fa-bell"></i>
-                    <span class="notif-badge" id="topbar-notif-badge">0</span>
+                    <span class="notif-badge" id="topbar-notif-badge"><?= (int) $komentar_menunggu ?></span>
                 </button>
                 <div class="profile-dropdown-wrap">
                     <div class="profile-trigger" onclick="toggleProfileDropdown()">
@@ -279,24 +299,30 @@ function badge_aksi($aksi) {
                     </div>
                 </div>
 
-                <!-- Filter Aksi -->
+                <!-- Filter Aksi + Pencarian -->
                 <div class="filter-pills" style="margin-bottom: 18px;">
-                    <a href="riwayat.php" class="filter-pill <?= $filter_aksi === '' ? 'active' : '' ?>">Semua</a>
-                    <a href="riwayat.php?aksi=login" class="filter-pill <?= $filter_aksi === 'login' ? 'active' : '' ?>">Login</a>
-                    <a href="riwayat.php?aksi=tambah" class="filter-pill <?= $filter_aksi === 'tambah' ? 'active' : '' ?>">Tambah</a>
-                    <a href="riwayat.php?aksi=ubah" class="filter-pill <?= $filter_aksi === 'ubah' ? 'active' : '' ?>">Ubah</a>
-                    <a href="riwayat.php?aksi=hapus" class="filter-pill <?= $filter_aksi === 'hapus' ? 'active' : '' ?>">Hapus</a>
+                    <a href="<?= h(url_riwayat(['aksi' => '', 'hal' => 1])) ?>" class="filter-pill <?= $filter_aksi === '' ? 'active' : '' ?>">Semua</a>
+                    <a href="<?= h(url_riwayat(['aksi' => 'login', 'hal' => 1])) ?>" class="filter-pill <?= $filter_aksi === 'login' ? 'active' : '' ?>">Login</a>
+                    <a href="<?= h(url_riwayat(['aksi' => 'logout', 'hal' => 1])) ?>" class="filter-pill <?= $filter_aksi === 'logout' ? 'active' : '' ?>">Logout</a>
+                    <a href="<?= h(url_riwayat(['aksi' => 'tambah', 'hal' => 1])) ?>" class="filter-pill <?= $filter_aksi === 'tambah' ? 'active' : '' ?>">Tambah</a>
+                    <a href="<?= h(url_riwayat(['aksi' => 'ubah', 'hal' => 1])) ?>" class="filter-pill <?= $filter_aksi === 'ubah' ? 'active' : '' ?>">Ubah</a>
+                    <a href="<?= h(url_riwayat(['aksi' => 'hapus', 'hal' => 1])) ?>" class="filter-pill <?= $filter_aksi === 'hapus' ? 'active' : '' ?>">Hapus</a>
                 </div>
+                <form method="GET" action="riwayat.php" style="margin-bottom: 18px;">
+                    <input type="hidden" name="aksi" value="<?= h($filter_aksi) ?>">
+                    <input type="text" class="input-control" name="q" value="<?= h($cari) ?>" placeholder="Cari keterangan, tabel, atau pengguna... (tekan Enter)" style="width: 100%; max-width: 380px;">
+                </form>
 
                 <div class="card">
                     <?php if (empty($logs)): ?>
                         <div class="card-body">
                             <div class="empty-state">
                                 <div class="empty-icon"><i class="fa-solid fa-clock-rotate-left"></i></div>
-                                <h4>Belum Ada Catatan Aktivitas</h4>
+                                <h4><?= $ada_filter ? 'Tidak Ada Log yang Cocok' : 'Belum Ada Catatan Aktivitas' ?></h4>
                                 <p>
-                                    <?php if ($filter_aksi !== ''): ?>
-                                        Tidak ada log dengan aksi <strong><?= htmlspecialchars($filter_aksi) ?></strong>.
+                                    <?php if ($ada_filter): ?>
+                                        Coba ubah kata kunci atau jenis aksi yang dipilih.
+                                        <a href="riwayat.php">Hapus filter</a>
                                     <?php else: ?>
                                         Log audit sistem akan tercatat secara otomatis setelah ada aktivitas.
                                     <?php endif; ?>
@@ -333,7 +359,7 @@ function badge_aksi($aksi) {
                                             <div style="font-size: 12px; color: var(--text-muted);"><?= htmlspecialchars($username) ?></div>
                                         </td>
                                         <td>
-                                            <span class="badge <?= badge_aksi($log['aksi']) ?>">
+                                            <span class="badge <?= badge_aksi($log['aksi']) ?>" style="<?= style_aksi($log['aksi']) ?>">
                                                 <?= htmlspecialchars(ucfirst($log['aksi'])) ?>
                                             </span>
                                         </td>
@@ -353,31 +379,29 @@ function badge_aksi($aksi) {
                         <!-- Pagination -->
                         <div class="pagination-bar">
                             <div>
-                                Menampilkan <?= count($logs) ?> dari <?= $total_rows ?> log
+                                Menampilkan <?= $total_rows > 0 ? ($offset + 1) . '–' . ($offset + count($logs)) : 0 ?> dari <?= $total_rows ?> log
                                 <?php if ($filter_aksi !== ''): ?>
-                                    (filter: <strong><?= htmlspecialchars($filter_aksi) ?></strong>)
+                                    (aksi: <strong><?= h($filter_aksi) ?></strong>)
+                                <?php endif; ?>
+                                <?php if ($cari !== ''): ?>
+                                    (kata kunci: <strong><?= h($cari) ?></strong>)
                                 <?php endif; ?>
                             </div>
                             <div class="page-btns">
                                 <?php if ($halaman > 1): ?>
-                                    <a class="page-btn" href="riwayat.php?<?= $filter_aksi ? 'aksi='.urlencode($filter_aksi).'&' : '' ?>hal=<?= $halaman - 1 ?>">
+                                    <a class="page-btn" href="<?= h(url_riwayat(['hal' => $halaman - 1])) ?>">
                                         <i class="fa-solid fa-chevron-left"></i>
                                     </a>
                                 <?php endif; ?>
 
-                                <?php
-                                $start = max(1, $halaman - 2);
-                                $end   = min($total_halaman, $halaman + 2);
-                                for ($i = $start; $i <= $end; $i++):
-                                ?>
-                                    <a class="page-btn <?= $i === $halaman ? 'active' : '' ?>"
-                                       href="riwayat.php?<?= $filter_aksi ? 'aksi='.urlencode($filter_aksi).'&' : '' ?>hal=<?= $i ?>">
+                                <?php for ($i = max(1, $halaman - 2); $i <= min($total_halaman, $halaman + 2); $i++): ?>
+                                    <a class="page-btn <?= $i === $halaman ? 'active' : '' ?>" href="<?= h(url_riwayat(['hal' => $i])) ?>">
                                         <?= $i ?>
                                     </a>
                                 <?php endfor; ?>
 
                                 <?php if ($halaman < $total_halaman): ?>
-                                    <a class="page-btn" href="riwayat.php?<?= $filter_aksi ? 'aksi='.urlencode($filter_aksi).'&' : '' ?>hal=<?= $halaman + 1 ?>">
+                                    <a class="page-btn" href="<?= h(url_riwayat(['hal' => $halaman + 1])) ?>">
                                         <i class="fa-solid fa-chevron-right"></i>
                                     </a>
                                 <?php endif; ?>
@@ -388,15 +412,15 @@ function badge_aksi($aksi) {
             </section>
         </main>
 
-        <footer class="admin-footer">
-            <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
-            <div class="footer-links">
-                <a href="javascript:void(0)" onclick="showToast('Portal Berita & Informasi Pondok - Proyek UAS XII PPLG', 'info')">Tentang</a>
-                <a href="javascript:void(0)" onclick="showToast('Panduan penggunaan dashboard tersedia di Dokumentasi Teknis.', 'info')">Bantuan</a>
-                <a href="javascript:void(0)" onclick="showToast('Dilindungi autentikasi session & validasi input.', 'info')">Keamanan</a>
-                <a href="javascript:void(0)" onclick="showToast('Hubungi Tim Pengembang XII PPLG.', 'info')">Kontak</a>
-            </div>
-        </footer>
+<footer class="admin-footer">
+    <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
+    <div class="footer-links">
+        <a href="tentang.php">Tentang</a>
+        <a href="bantuan.php">Bantuan</a>
+        <a href="keamanan.php">Keamanan</a>
+        <a href="kontak.php">Kontak</a>
+    </div>
+</footer>
     </div>
 </div>
 
@@ -548,7 +572,7 @@ function badge_aksi($aksi) {
         e.preventDefault();
         const q = document.getElementById('global-search-input').value.trim();
         if (!q) return;
-        window.location.href = 'berita.php';
+        window.location.href = 'riwayat.php?q=' + encodeURIComponent(q);
     }
 
     function showToast(message, type = 'info') {

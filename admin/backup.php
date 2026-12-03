@@ -1,6 +1,86 @@
 <?php
 require "includes/auth.php";   // pinjam penjaga pintu (sekaligus menyalakan session)
 wajib_login();                 // belum punya gelang? langsung diusir ke login.php
+
+// ============================================================
+// BACKEND: Ekspor Database TanwirNews (.sql)
+// ============================================================
+require_once "includes/config.php";   // ambil $koneksi (mysqli)
+
+if (isset($_GET['download']) && $_GET['download'] === 'sql') {
+
+    // Ambil daftar semua tabel
+    $tables = [];
+    $result = mysqli_query($koneksi, "SHOW TABLES");
+    while ($row = mysqli_fetch_row($result)) {
+        $tables[] = $row[0];
+    }
+
+    // Header file SQL
+    $sqlScript  = "-- =====================================================\n";
+    $sqlScript .= "-- TanwirNews Database Backup\n";
+    $sqlScript .= "-- Generated : " . date('Y-m-d H:i:s') . " WITA\n";
+    $sqlScript .= "-- Database  : tanwirnews\n";
+    $sqlScript .= "-- =====================================================\n\n";
+    $sqlScript .= "SET NAMES utf8mb4;\n";
+    $sqlScript .= "SET FOREIGN_KEY_CHECKS = 0;\n";
+    $sqlScript .= "SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';\n\n";
+
+    foreach ($tables as $table) {
+        // 1. Struktur tabel
+        $createResult = mysqli_query($koneksi, "SHOW CREATE TABLE `$table`");
+        $createRow    = mysqli_fetch_row($createResult);
+        $sqlScript   .= "-- --------------------------------------------------------\n";
+        $sqlScript   .= "-- Struktur tabel `$table`\n";
+        $sqlScript   .= "-- --------------------------------------------------------\n\n";
+        $sqlScript   .= "DROP TABLE IF EXISTS `$table`;\n";
+        $sqlScript   .= $createRow[1] . ";\n\n";
+
+        // 2. Data tabel
+        $dataResult = mysqli_query($koneksi, "SELECT * FROM `$table`");
+        $numFields  = mysqli_num_fields($dataResult);
+        $numRows    = mysqli_num_rows($dataResult);
+
+        if ($numRows > 0) {
+            $sqlScript .= "-- Dumping data untuk tabel `$table`\n\n";
+
+            while ($row = mysqli_fetch_row($dataResult)) {
+                $sqlScript .= "INSERT INTO `$table` VALUES (";
+                for ($j = 0; $j < $numFields; $j++) {
+                    if ($row[$j] === null) {
+                        $sqlScript .= "NULL";
+                    } else {
+                        // Escape dengan benar agar aman
+                        $val = mysqli_real_escape_string($koneksi, $row[$j]);
+                        $sqlScript .= "'" . $val . "'";
+                    }
+                    if ($j < ($numFields - 1)) {
+                        $sqlScript .= ", ";
+                    }
+                }
+                $sqlScript .= ");\n";
+            }
+            $sqlScript .= "\n";
+        }
+    }
+
+    $sqlScript .= "SET FOREIGN_KEY_CHECKS = 1;\n";
+    $sqlScript .= "-- Selesai backup TanwirNews\n";
+
+    // Nama file unduhan
+    $filename = "backup_tanwirnews_" . date("Y-m-d_H-i-s") . ".sql";
+
+    // Kirim header unduhan
+    header("Content-Type: application/sql; charset=utf-8");
+    header("Content-Disposition: attachment; filename=\"$filename\"");
+    header("Content-Length: " . strlen($sqlScript));
+    header("Cache-Control: no-cache, must-revalidate");
+    header("Pragma: no-cache");
+    header("Expires: 0");
+
+    echo $sqlScript;
+    exit;   // penting: hentikan eksekusi agar HTML tidak ikut terkirim
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -227,11 +307,13 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                         <div class="card-body" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
                             <div>
                                 <h3 style="font-size: 16px; margin-bottom: 4px;">Ekspor Database TanwirNews (.SQL)</h3>
-                                <p style="font-size: 13px; color: var(--text-muted);">Mencadangkan tabel <code>users</code>, <code>categories</code>, dan <code>news</code>.</p>
+                                <p style="font-size: 13px; color: var(--text-muted);">
+                                    Mencadangkan seluruh tabel (users, categories, news, comments, gallery, activity_logs, dll.) dalam format <code>.sql</code> siap restore.
+                                </p>
                             </div>
-                            <button class="btn btn-primary" onclick="showToast('Endpoint siap: Hubungkan ke script export_db.php pada Backend.', 'info')">
+                            <a href="?download=sql" class="btn btn-primary">
                                 <i class="fa-solid fa-download"></i> Unduh Backup SQL
-                            </button>
+                            </a>
                         </div>
                     </div>
                 </section>
@@ -239,15 +321,15 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             </main>
 
             <!-- FOOTER MARUN GELAP -->
-            <footer class="admin-footer">
-                <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
-<div class="footer-links">
-    <a href="tentang.php">Tentang</a>
-    <a href="bantuan.php">Bantuan</a>
-    <a href="keamanan.php">Keamanan</a>
-    <a href="kontak.php">Kontak</a>
-</div>
-            </footer>
+<footer class="admin-footer">
+    <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
+    <div class="footer-links">
+        <a href="tentang.php">Tentang</a>
+        <a href="bantuan.php">Bantuan</a>
+        <a href="keamanan.php">Keamanan</a>
+        <a href="kontak.php">Kontak</a>
+    </div>
+</footer>
         </div>
     </div>
 
@@ -289,7 +371,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             </div>
             <div class="modal-body">
                 <p style="font-size: 13.5px; color: var(--text-muted); line-height: 1.5;">
-                    Apakah Anda yakin ingin keluar dari sesi Dashboard Admin TanwirNews? Session aktif akan dihapus.
+                    Apakah Anda yakin ingin keluar dari ses dari sesi Dashboard Admin TanwirNews? Session aktif akan dihapus.
                 </p>
             </div>
             <div class="modal-footer">
@@ -336,7 +418,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
     <!-- TOAST CONTAINER -->
     <div id="toast-container" class="toast-container"></div>
 
-        <!-- ==========================================
+    <!-- ==========================================
          JAVASCRIPT INTERAKTIVITAS & VALIDASI FRONTEND 2
          ========================================== -->
     <script>
@@ -419,7 +501,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             }
         });
 
-        // 6. Alur Login & Logout (Simulasi Flowchart)
+        // 6. Alur Login & Logout
         const toggleLoginPassBtn = document.getElementById('toggle-login-pass');
         if (toggleLoginPassBtn) {
             toggleLoginPassBtn.addEventListener('click', function() {
@@ -502,7 +584,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             textarea.focus();
         }
 
-        // 9. Upload & Preview Gambar Berita (Validasi Tipe & Ukuran Maks 2MB)
+        // 9. Upload & Preview Gambar Berita
         let currentImageDataURL = '';
 
         function handleImageUpload(event) {

@@ -1,3 +1,17 @@
+<?php
+require "includes/auth.php";                 // pinjam penjaga pintu
+
+if (sudah_login()) {                         // kalau sudah punya gelang, tidak perlu login lagi
+    header("Location: index.php");
+    exit;
+}
+
+$pesan_error = '';                           // ambil pesan error dari proses_login.php (kalau ada)
+if (isset($_SESSION['pesan_error'])) {
+    $pesan_error = $_SESSION['pesan_error'];
+    unset($_SESSION['pesan_error']);         // hapus supaya pesan hanya tampil sekali
+}
+?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -34,15 +48,15 @@
                 <h2>Login Administrator</h2>
                 <p>Silakan masuk menggunakan akun pengelola yang terdaftar untuk mengakses Dashboard Admin.</p>
                 
-                <div id="login-alert" class="login-alert">
-                    <i class="fa-solid fa-circle-exclamation"></i>
-                    <span>Username dan password wajib diisi!</span>
-                </div>
+<div id="login-alert" class="login-alert <?php if ($pesan_error !== '') echo 'show'; ?>">
+    <i class="fa-solid fa-circle-exclamation"></i>
+    <span><?php echo htmlspecialchars($pesan_error); ?></span>
+</div>
 
                 <!-- Form Login dengan atribut name siap untuk PHP $_POST -->
                 <form id="admin-login-form" action="proses_login.php" method="POST" novalidate>
                     <!-- Placeholder CSRF Token untuk Backend 1 -->
-                    <input type="hidden" name="csrf_token" value="TOKEN_CSRF_BACKEND_1">
+                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(buat_csrf_token()); ?>">
 
                     <div class="form-group">
                         <label class="form-label" for="login_username">Username / Email <span class="req">*</span></label>
@@ -65,10 +79,8 @@
                 </form>
 
                 <div class="login-footer-note">
-                    <span>Frontend 2 — TanwirNews UAS XII PPLG</span>
-                    <button type="button" onclick="masukDashboardLangsung()" style="background: none; border: none; color: var(--primary-red); font-weight: 600; cursor: pointer; font-size: 12px; text-decoration: underline;">
-                        Bypass ke Dashboard &rarr;
-                    </button>
+                    <span> TanwirNews XII </span>
+
                 </div>
             </div>
         </div>
@@ -82,7 +94,7 @@
          ========================================== -->
     <script>
         const PAGE_ROUTES = {
-            'page-dashboard': 'index.html',
+            'page-dashboard': 'index.php',
             'page-berita': 'berita.html',
             'page-form-berita': 'form-berita.html',
             'page-kategori': 'kategori.html',
@@ -94,12 +106,12 @@
             'page-riwayat': 'riwayat.html',
             'page-backup': 'backup.html',
             'page-pengaturan': 'pengaturan.html',
-            'page-password': 'password.html'
+            'page-password': 'password.php'
         };
 
-        // 1. Live Tanggal & Waktu WIB pada Header Dashboard
-        function updateClockWIB() {
-            const now = new Date();
+        // 1. Live Tanggal & Waktu WITA pada Header Dashboard
+        function updateClockWITA() {
+            const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Makassar' }));
             const hariList = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
             const bulanList = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
             
@@ -112,11 +124,11 @@
 
             const el = document.getElementById('live-clock-text');
             if (el) {
-                el.textContent = `${hari}, ${tgl} ${bulan} ${tahun} • ${jam}:${menit} WIB`;
+                el.textContent = `${hari}, ${tgl} ${bulan} ${tahun} • ${jam}:${menit} WITA`;
             }
         }
-        updateClockWIB();
-        setInterval(updateClockWIB, 30000);
+        updateClockWITA();
+        setInterval(updateClockWITA, 30000);
 
         // 2. Navigasi Multi-Halaman
         function navigateTo(pageId, triggerEl) {
@@ -178,23 +190,22 @@
 
         const adminLoginForm = document.getElementById('admin-login-form');
         if (adminLoginForm) {
-            adminLoginForm.addEventListener('submit', function(e) {
-                e.preventDefault();
-                const user = document.getElementById('login_username').value.trim();
-                const pass = document.getElementById('login_password').value.trim();
-                const alertBox = document.getElementById('login-alert');
+        adminLoginForm.addEventListener('submit', function(e) {
+    const user = document.getElementById('login_username').value.trim();
+    const pass = document.getElementById('login_password').value.trim();
+    const alertBox = document.getElementById('login-alert');
 
-                if (!user || !pass) {
-                    alertBox.classList.add('show');
-                    return;
-                }
-                alertBox.classList.remove('show');
-                masukDashboardLangsung();
-            });
+    if (!user || !pass) {
+        e.preventDefault();   // tahan form HANYA kalau ada kolom kosong
+        alertBox.querySelector('span').textContent = 'Username dan password wajib diisi!';
+        alertBox.classList.add('show');
+    }
+    // kalau terisi semua: biarkan form terkirim ke proses_login.php
+});
         }
 
         function masukDashboardLangsung() {
-            window.location.href = 'index.html';
+            window.location.href = 'index.php';
         }
 
         function bukaModalLogout() {
@@ -204,7 +215,7 @@
 
         function prosesLogout() {
             tutupModal('modal-logout');
-            window.location.href = 'login.html';
+            window.location.href = 'login.php';
         }
 
         // 7. Buka Form Berita & Auto-Slug

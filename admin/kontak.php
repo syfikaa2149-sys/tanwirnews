@@ -1,3 +1,7 @@
+<?php
+require "includes/auth.php";   // pinjam penjaga pintu (sekaligus menyalakan session)
+wajib_login();                 // belum punya gelang? langsung diusir ke login.php
+?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -248,7 +252,7 @@
                                     </div>
                                     <div>
                                         <div style="font-weight: 700; color: var(--text-dark);">Email Dukungan</div>
-                                        <div style="color: var(--text-muted);">redaksi@tanwirnews.ponpes.id</div>
+                                        <div style="color: var(--text-muted);">tanwirsekolah2022@gmail.com</div>
                                     </div>
                                 </div>
 
@@ -258,7 +262,7 @@
                                     </div>
                                     <div>
                                         <div style="font-weight: 700; color: var(--text-dark);">WhatsApp Tim Teknis (XII PPLG)</div>
-                                        <div style="color: var(--text-muted);">+62 812-0000-2026 (Senin - Sabtu, 08.00 - 16.00 WIB)</div>
+                                        <div style="color: var(--text-muted);">+62 813-5621-040 (Senin - Sabtu, 08.00 - 16.00 WITA)</div>
                                     </div>
                                 </div>
                             </div>
@@ -308,10 +312,10 @@
             <footer class="admin-footer">
                 <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
                 <div class="footer-links">
-                    <a href="tentang.html">Tentang</a>
-                    <a href="bantuan.html">Bantuan</a>
-                    <a href="keamanan.html">Keamanan</a>
-                    <a href="kontak.html">Kontak</a>
+                    <a href="tentang.php">Tentang</a>
+                    <a href="bantuan.php">Bantuan</a>
+                    <a href="keamanan.php">Keamanan</a>
+                    <a href="kontak.php">Kontak</a>
                 </div>
             </footer>
         </div>
@@ -407,28 +411,28 @@
          ========================================== -->
     <script>
         const PAGE_ROUTES = {
-            'page-dashboard': 'index.html',
-            'page-berita': 'berita.html',
-            'page-form-berita': 'form-berita.html',
-            'page-kategori': 'kategori.html',
-            'page-komentar': 'komentar.html',
-            'page-galeri': 'galeri.html',
-            'page-pengumuman': 'pengumuman.html',
-            'page-jadwal': 'jadwal.html',
-            'page-akun': 'akun.html',
-            'page-riwayat': 'riwayat.html',
-            'page-backup': 'backup.html',
-            'page-pengaturan': 'pengaturan.html',
-            'page-password': 'password.html',
-            'page-tentang': 'tentang.html',
-            'page-bantuan': 'bantuan.html',
-            'page-keamanan': 'keamanan.html',
-            'page-kontak': 'kontak.html'
+            'page-dashboard': 'index.php',
+            'page-berita': 'berita.php',
+            'page-form-berita': 'form-berita.php',
+            'page-kategori': 'kategori.php',
+            'page-komentar': 'komentar.php',
+            'page-galeri': 'galeri.php',
+            'page-pengumuman': 'pengumuman.php',
+            'page-jadwal': 'jadwal.php',
+            'page-akun': 'akun.php',
+            'page-riwayat': 'riwayat.php',
+            'page-backup': 'backup.php',
+            'page-pengaturan': 'pengaturan.php',
+            'page-password': 'password.php',
+            'page-tentang': 'tentang.php',
+            'page-bantuan': 'bantuan.php',
+            'page-keamanan': 'keamanan.php',
+            'page-kontak': 'kontak.php'
         };
 
-        // 1. Live Tanggal & Waktu WIB pada Header Dashboard
-        function updateClockWIB() {
-            const now = new Date();
+        // 1. Live Tanggal & Waktu WITA pada Header Dashboard
+        function updateClockWITA() {
+            const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Makassar' }));
             const hariList = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
             const bulanList = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
             
@@ -441,11 +445,11 @@
 
             const el = document.getElementById('live-clock-text');
             if (el) {
-                el.textContent = `${hari}, ${tgl} ${bulan} ${tahun} • ${jam}:${menit} WIB`;
+                el.textContent = `${hari}, ${tgl} ${bulan} ${tahun} • ${jam}:${menit} WITA`;
             }
         }
-        updateClockWIB();
-        setInterval(updateClockWIB, 30000);
+        updateClockWITA();
+        setInterval(updateClockWITA, 30000);
 
         // 2. Navigasi Multi-Halaman
         function navigateTo(pageId, triggerEl) {
@@ -523,7 +527,7 @@
         }
 
         function masukDashboardLangsung() {
-            window.location.href = 'index.html';
+            window.location.href = 'index.php';
         }
 
         function bukaModalLogout() {
@@ -533,12 +537,12 @@
 
         function prosesLogout() {
             tutupModal('modal-logout');
-            window.location.href = 'login.html';
+            window.location.href = 'login.php';
         }
 
         // 7. Buka Form Berita & Auto-Slug
         function bukaFormBerita() {
-            window.location.href = 'form-berita.html';
+            window.location.href = 'form-berita.php';
         }
 
         const judulBeritaInput = document.getElementById('judul_berita');
@@ -743,7 +747,7 @@
             e.preventDefault();
             const q = document.getElementById('global-search-input').value.trim();
             if (!q) return;
-            window.location.href = 'berita.html';
+            window.location.href = 'berita.php';
         }
 
         function showToast(message, type = 'info') {

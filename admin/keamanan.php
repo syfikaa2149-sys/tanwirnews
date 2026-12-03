@@ -1,9 +1,13 @@
+<?php
+require "includes/auth.php";   // pinjam penjaga pintu (sekaligus menyalakan session)
+wajib_login();                 // belum punya gelang? langsung diusir ke login.php
+?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pusat Bantuan - TanwirNews</title>
+    <title>Keamanan & Kebijakan Sistem - TanwirNews</title>
     <!-- Google Fonts: Plus Jakarta Sans & Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -209,89 +213,87 @@
             <main class="content-body">
 
                 <!-- ==========================================
-                     HALAMAN BANTUAN & PANDUAN ADMIN
+                     HALAMAN KEAMANAN SISTEM
                      ========================================== -->
-                <section id="page-bantuan" class="page-section active">
+                <section id="page-keamanan" class="page-section active">
                     <div class="page-header-row">
                         <div class="page-title-box">
-                            <h2>Pusat Bantuan &amp; Panduan Admin</h2>
-                            <p>Petunjuk teknis penggunaan fitur pengelolaan berita dan administrasi dashboard TanwirNews.</p>
+                            <h2>Keamanan &amp; Perlindungan Data</h2>
+                            <p>Standar pengamanan akses dashboard, sesi pengguna, dan integritas database TanwirNews.</p>
                         </div>
                         <button class="btn btn-outline" onclick="navigateTo('page-dashboard')">
                             <i class="fa-solid fa-arrow-left"></i> Kembali ke Dashboard
                         </button>
                     </div>
 
-                    <div class="bottom-grid" style="margin-bottom: 18px;">
-                        <div class="card">
-                            <div class="card-header">
-                                <div class="card-title">
-                                    <i class="fa-solid fa-newspaper"></i>
-                                    <span>1. Menambah &amp; Menerbitkan Berita</span>
+                    <div class="stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));">
+                        <div class="stat-card red">
+                            <div class="stat-top">
+                                <div class="stat-icon"><i class="fa-solid fa-user-lock"></i></div>
+                                <div class="stat-info">
+                                    <span class="label">Autentikasi Sesi</span>
+                                    <div class="value" style="font-size: 18px;">Aktif &amp; Terproteksi</div>
+                                    <span class="trend">Validasi session login wajib</span>
                                 </div>
-                            </div>
-                            <div class="card-body" style="font-size: 13.5px; line-height: 1.65; color: #334155;">
-                                <ol style="padding-left: 18px; display: flex; flex-direction: column; gap: 8px;">
-                                    <li>Buka menu <strong>Kelola Berita &rarr; Tambah Berita Baru</strong>.</li>
-                                    <li>Isi judul berita (slug URL akan dibuat otomatis) serta isi lengkap artikel.</li>
-                                    <li>Pilih <strong>Kategori Berita</strong> dan unggah gambar utama (JPG/PNG/WEBP maks. 2MB).</li>
-                                    <li>Gunakan tombol <strong>Preview Tampilan Berita</strong> untuk memeriksa hasil sebelum klik <strong>Simpan Berita</strong>.</li>
-                                </ol>
                             </div>
                         </div>
-
-                        <div class="card">
-                            <div class="card-header">
-                                <div class="card-title">
-                                    <i class="fa-solid fa-comments"></i>
-                                    <span>2. Moderasi Komentar &amp; Galeri</span>
+                        <div class="stat-card blue">
+                            <div class="stat-top">
+                                <div class="stat-icon"><i class="fa-solid fa-shield-halved"></i></div>
+                                <div class="stat-info">
+                                    <span class="label">Proteksi Form</span>
+                                    <div class="value" style="font-size: 18px;">CSRF &amp; Sanitasi</div>
+                                    <span class="trend">Validasi input sisi klien &amp; server</span>
                                 </div>
-                            </div>
-                            <div class="card-body" style="font-size: 13.5px; line-height: 1.65; color: #334155;">
-                                <ol style="padding-left: 18px; display: flex; flex-direction: column; gap: 8px;">
-                                    <li>Masuk ke menu <strong>Komentar</strong> untuk meninjau komentar berstatus <em>Menunggu</em>.</li>
-                                    <li>Pilih aksi <strong>Setujui</strong> agar komentar tampil di halaman pembaca, atau <strong>Tolak</strong> untuk menyembunyikan.</li>
-                                    <li>Gunakan menu <strong>Galeri Foto</strong> untuk mengarsipkan dokumentasi kegiatan pondok.</li>
-                                </ol>
                             </div>
                         </div>
-
-                        <div class="card">
-                            <div class="card-header">
-                                <div class="card-title">
-                                    <i class="fa-solid fa-database"></i>
-                                    <span>3. Backup &amp; Pemeliharaan</span>
+                        <div class="stat-card orange">
+                            <div class="stat-top">
+                                <div class="stat-icon"><i class="fa-solid fa-key"></i></div>
+                                <div class="stat-info">
+                                    <span class="label">Enkripsi Sandi</span>
+                                    <div class="value" style="font-size: 18px;">Password Hashing</div>
+                                    <span class="trend">Minimal 8 karakter kombinasi</span>
                                 </div>
-                            </div>
-                            <div class="card-body" style="font-size: 13.5px; line-height: 1.65; color: #334155;">
-                                <ol style="padding-left: 18px; display: flex; flex-direction: column; gap: 8px;">
-                                    <li>Lakukan pencadangan rutin melalui menu <strong>Backup Database</strong> minimal seminggu sekali.</li>
-                                    <li>Simpan file <code>.sql</code> hasil ekspor di penyimpanan lokal atau cloud yang aman.</li>
-                                    <li>Perbarui password akun secara berkala pada menu <strong>Ganti Password</strong>.</li>
-                                </ol>
                             </div>
                         </div>
                     </div>
 
-                    <div class="card">
-                        <div class="card-header-red">
-                            <div class="title">
-                                <i class="fa-solid fa-circle-question"></i>
-                                <span>Pertanyaan yang Sering Diajukan (FAQ)</span>
+                    <div class="mid-grid">
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="card-title">
+                                    <i class="fa-solid fa-lock"></i>
+                                    <span>Mekanisme Perlindungan Teknis</span>
+                                </div>
+                            </div>
+                            <div class="card-body" style="font-size: 13.5px; line-height: 1.7; color: #334155;">
+                                <ul style="list-style: none; display: flex; flex-direction: column; gap: 12px;">
+                                    <li><strong>1. Kontrol Akses Berbasis Session:</strong> Setiap halaman admin memeriksa keabsahan sesi login sebelum menampilkan data maupun mengeksekusi perubahan database.</li>
+                                    <li><strong>2. Pencegahan SQL Injection &amp; XSS:</strong> Seluruh parameter query menggunakan <em>Prepared Statements</em> serta penyaringan karakter HTML berbahaya pada input berita dan komentar.</li>
+                                    <li><strong>3. Validasi Unggahan File:</strong> Sistem memeriksa tipe MIME gambar dan membatasi ukuran file maksimal 2 MB guna mencegah unggahan skrip berbahaya.</li>
+                                    <li><strong>4. Pencatatan Log Aktivitas:</strong> Perubahan penting oleh akun admin tercatat pada menu <a href="riwayat.php" style="color: var(--primary-red); font-weight: 600;">Riwayat Aktivitas</a>.</li>
+                                </ul>
                             </div>
                         </div>
-                        <div class="card-body" style="display: flex; flex-direction: column; gap: 14px; font-size: 13.5px; color: #334155;">
-                            <div style="padding-bottom: 12px; border-bottom: 1px solid var(--border-color);">
-                                <div style="font-weight: 700; color: var(--text-dark); margin-bottom: 4px;">Mengapa berita yang baru saya simpan belum muncul di halaman depan pengunjung?</div>
-                                <p style="color: var(--text-muted);">Pastikan <strong>Status Publikasi</strong> diatur ke <em>Dipublikasikan</em>. Artikel berstatus <em>Draft</em> hanya tersimpan di ruang redaksi admin.</p>
+
+                        <div class="card">
+                            <div class="card-header-red">
+                                <div class="title">
+                                    <i class="fa-solid fa-triangle-exclamation"></i>
+                                    <span>Panduan Keamanan untuk Admin</span>
+                                </div>
                             </div>
-                            <div style="padding-bottom: 12px; border-bottom: 1px solid var(--border-color);">
-                                <div style="font-weight: 700; color: var(--text-dark); margin-bottom: 4px;">Mengapa gambar berita gagal diunggah?</div>
-                                <p style="color: var(--text-muted);">Sistem membatasi format file hanya pada <code>.jpg</code>, <code>.png</code>, atau <code>.webp</code> dengan ukuran maksimal <strong>2 MB</strong>.</p>
-                            </div>
-                            <div>
-                                <div style="font-weight: 700; color: var(--text-dark); margin-bottom: 4px;">Bagaimana jika lupa password akun Super Admin?</div>
-                                <p style="color: var(--text-muted);">Hubungi administrator utama atau tim pengembang melalui halaman <a href="kontak.html" style="color: var(--primary-red); font-weight: 600;">Kontak</a> untuk reset kredensial pada tabel <code>users</code>.</p>
+                            <div class="card-body" style="font-size: 13.5px; line-height: 1.7; color: #334155;">
+                                <p style="margin-bottom: 12px;">Untuk menjaga kerahasiaan akun pengelola portal, harap patuhi prosedur berikut:</p>
+                                <ul style="padding-left: 18px; display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px;">
+                                    <li>Jangan membagikan username dan password admin kepada pihak yang tidak berwenang.</li>
+                                    <li>Selalu klik tombol <strong>Logout</strong> setelah selesai menggunakan dashboard pada komputer bersama.</li>
+                                    <li>Gunakan kombinasi huruf besar, huruf kecil, dan angka saat mengganti password.</li>
+                                </ul>
+                                <button class="btn btn-primary btn-sm" onclick="navigateTo('page-password')">
+                                    <i class="fa-solid fa-key"></i> Perbarui Password Sekarang
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -302,10 +304,10 @@
             <footer class="admin-footer">
                 <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
                 <div class="footer-links">
-                    <a href="tentang.html">Tentang</a>
-                    <a href="bantuan.html">Bantuan</a>
-                    <a href="keamanan.html">Keamanan</a>
-                    <a href="kontak.html">Kontak</a>
+                    <a href="tentang.php">Tentang</a>
+                    <a href="bantuan.php">Bantuan</a>
+                    <a href="keamanan.php">Keamanan</a>
+                    <a href="kontak.php">Kontak</a>
                 </div>
             </footer>
         </div>
@@ -401,28 +403,28 @@
          ========================================== -->
     <script>
         const PAGE_ROUTES = {
-            'page-dashboard': 'index.html',
-            'page-berita': 'berita.html',
-            'page-form-berita': 'form-berita.html',
-            'page-kategori': 'kategori.html',
-            'page-komentar': 'komentar.html',
-            'page-galeri': 'galeri.html',
-            'page-pengumuman': 'pengumuman.html',
-            'page-jadwal': 'jadwal.html',
-            'page-akun': 'akun.html',
-            'page-riwayat': 'riwayat.html',
-            'page-backup': 'backup.html',
-            'page-pengaturan': 'pengaturan.html',
-            'page-password': 'password.html',
-            'page-tentang': 'tentang.html',
-            'page-bantuan': 'bantuan.html',
-            'page-keamanan': 'keamanan.html',
-            'page-kontak': 'kontak.html'
+            'page-dashboard': 'index.php',
+            'page-berita': 'berita.php',
+            'page-form-berita': 'form-berita.php',
+            'page-kategori': 'kategori.php',
+            'page-komentar': 'komentar.php',
+            'page-galeri': 'galeri.php',
+            'page-pengumuman': 'pengumuman.php',
+            'page-jadwal': 'jadwal.php',
+            'page-akun': 'akun.php',
+            'page-riwayat': 'riwayat.php',
+            'page-backup': 'backup.php',
+            'page-pengaturan': 'pengaturan.php',
+            'page-password': 'password.php',
+            'page-tentang': 'tentang.php',
+            'page-bantuan': 'bantuan.php',
+            'page-keamanan': 'keamanan.php',
+            'page-kontak': 'kontak.php'
         };
 
-        // 1. Live Tanggal & Waktu WIB pada Header Dashboard
-        function updateClockWIB() {
-            const now = new Date();
+        // 1. Live Tanggal & Waktu WITA pada Header Dashboard
+        function updateClockWITA() {
+            const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Makassar' }));
             const hariList = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
             const bulanList = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
             
@@ -435,11 +437,11 @@
 
             const el = document.getElementById('live-clock-text');
             if (el) {
-                el.textContent = `${hari}, ${tgl} ${bulan} ${tahun} • ${jam}:${menit} WIB`;
+                el.textContent = `${hari}, ${tgl} ${bulan} ${tahun} • ${jam}:${menit} WITA`;
             }
         }
-        updateClockWIB();
-        setInterval(updateClockWIB, 30000);
+        updateClockWITA();
+        setInterval(updateClockWITA, 30000);
 
         // 2. Navigasi Multi-Halaman
         function navigateTo(pageId, triggerEl) {
@@ -517,7 +519,7 @@
         }
 
         function masukDashboardLangsung() {
-            window.location.href = 'index.html';
+            window.location.href = 'index.php';
         }
 
         function bukaModalLogout() {
@@ -527,12 +529,12 @@
 
         function prosesLogout() {
             tutupModal('modal-logout');
-            window.location.href = 'login.html';
+            window.location.href = 'login.php';
         }
 
         // 7. Buka Form Berita & Auto-Slug
         function bukaFormBerita() {
-            window.location.href = 'form-berita.html';
+            window.location.href = 'form-berita.php';
         }
 
         const judulBeritaInput = document.getElementById('judul_berita');
@@ -737,7 +739,7 @@
             e.preventDefault();
             const q = document.getElementById('global-search-input').value.trim();
             if (!q) return;
-            window.location.href = 'berita.html';
+            window.location.href = 'berita.php';
         }
 
         function showToast(message, type = 'info') {

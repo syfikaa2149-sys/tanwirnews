@@ -1,3 +1,19 @@
+<?php
+require "includes/auth.php";     // pinjam penjaga pintu
+wajib_login();                   // wajib login untuk melihat halaman ini
+
+// Ambil pesan titipan dari proses_ganti_password.php / proses_admin.php (kalau ada)
+$pesan_error  = '';
+$pesan_sukses = '';
+if (isset($_SESSION['flash_error'])) {
+    $pesan_error = $_SESSION['flash_error'];
+    unset($_SESSION['flash_error']);        // buang supaya hanya tampil sekali
+}
+if (isset($_SESSION['flash_sukses'])) {
+    $pesan_sukses = $_SESSION['flash_sukses'];
+    unset($_SESSION['flash_sukses']);
+}
+?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -72,7 +88,7 @@
                     <span class="nav-left"><i class="fa-solid fa-bullhorn"></i> Pengumuman</span>
                 </button>
 
-                <button class="nav-item active" data-target="page-jadwal" onclick="navigateTo('page-jadwal', this)">
+                <button class="nav-item" data-target="page-jadwal" onclick="navigateTo('page-jadwal', this)">
                     <span class="nav-left"><i class="fa-solid fa-calendar-days"></i> Jadwal Publikasi</span>
                 </button>
 
@@ -113,7 +129,7 @@
                     </div>
                 </div>
 
-                <button class="nav-item" data-target="page-password" onclick="navigateTo('page-password', this)">
+                <button class="nav-item active" data-target="page-password" onclick="navigateTo('page-password', this)">
                     <span class="nav-left"><i class="fa-solid fa-lock"></i> Ganti Password</span>
                 </button>
 
@@ -209,23 +225,46 @@
             <main class="content-body">
 
                 <!-- ==========================================
-                     VIEW 8: JADWAL PUBLIKASI
+                     VIEW 13: GANTI PASSWORD
                      ========================================== -->
-                <section id="page-jadwal" class="page-section active">
+                <section id="page-password" class="page-section active">
                     <div class="page-header-row">
                         <div class="page-title-box">
-                            <h2>Jadwal Publikasi Berita</h2>
-                            <p>Daftar artikel berstatus <strong>Terjadwal</strong> yang menunggu waktu tayang otomatis.</p>
+                            <h2>Ganti Password Admin</h2>
+                            <p>Perbarui kata sandi akun Anda secara berkala untuk menjaga keamanan akses.</p>
                         </div>
                     </div>
 
-                    <div class="card">
+                    <div class="card" style="max-width: 520px;">
                         <div class="card-body">
-                            <div class="empty-state">
-                                <div class="empty-icon"><i class="fa-regular fa-calendar-check"></i></div>
-                                <h4>Tidak Ada Berita Terjadwal</h4>
-                                <p>Berita yang diatur dengan status <em>Terjadwal</em> pada form berita akan tampil di daftar ini.</p>
-                            </div>
+                            <?php if ($pesan_error !== '') { ?>
+    <div style="background:#FEF2F2; border:1px solid #FECACA; color:#B91C1C; padding:10px 12px; border-radius:8px; font-size:13px; margin-bottom:16px;">
+        <?php echo htmlspecialchars($pesan_error); ?>
+    </div>
+<?php } ?>
+<?php if ($pesan_sukses !== '') { ?>
+    <div style="background:#F0FDF4; border:1px solid #BBF7D0; color:#15803D; padding:10px 12px; border-radius:8px; font-size:13px; margin-bottom:16px;">
+        <?php echo htmlspecialchars($pesan_sukses); ?>
+    </div>
+<?php } ?>
+                            <form id="form-ganti-password" action="proses_ganti_password.php" method="POST" novalidate>
+                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(buat_csrf_token()); ?>">
+                                <div class="form-group">
+                                    <label class="form-label">Password Lama <span class="req">*</span></label>
+                                    <input type="password" id="pass_lama" name="old_password" class="form-control" placeholder="Masukkan password saat ini..." required>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Password Baru <span class="req">*</span></label>
+                                    <input type="password" id="pass_baru" name="new_password" class="form-control" placeholder="Minimal 8 karakter..." required>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Konfirmasi Password Baru <span class="req">*</span></label>
+                                    <input type="password" id="pass_konfirmasi" name="confirm_password" class="form-control" placeholder="Ulangi password baru..." required>
+                                </div>
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="fa-solid fa-key"></i> Perbarui Password
+                                </button>
+                            </form>
                         </div>
                     </div>
                 </section>
@@ -235,12 +274,12 @@
             <!-- FOOTER MARUN GELAP -->
             <footer class="admin-footer">
                 <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
-                <div class="footer-links">
-                    <a href="tentang.html">Tentang</a>
-                    <a href="bantuan.html">Bantuan</a>
-                    <a href="keamanan.html">Keamanan</a>
-                    <a href="kontak.html">Kontak</a>
-                </div>
+<div class="footer-links">
+    <a href="tentang.php">Tentang</a>
+    <a href="bantuan.php">Bantuan</a>
+    <a href="keamanan.php">Keamanan</a>
+    <a href="kontak.php">Kontak</a>
+</div>
             </footer>
         </div>
     </div>
@@ -304,7 +343,8 @@
                 <h3>Tambah Akun Admin</h3>
                 <button class="modal-close" onclick="tutupModal('modal-admin')">&times;</button>
             </div>
-            <form action="proses_admin.php" method="POST" onsubmit="event.preventDefault(); tutupModal('modal-admin'); showToast('Form siap dikirim ke Backend (tabel users).', 'success');">
+            <form action="proses_admin.php" method="POST">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(buat_csrf_token()); ?>">
                 <div class="modal-body">
                     <div class="form-group">
                         <label class="form-label">Nama Lengkap <span class="req">*</span></label>
@@ -314,6 +354,10 @@
                         <label class="form-label">Username <span class="req">*</span></label>
                         <input type="text" name="username" class="form-control" placeholder="Username login..." required>
                     </div>
+                    <div class="form-group">
+    <label class="form-label">Email (opsional)</label>
+    <input type="email" name="email" class="form-control" placeholder="nama@contoh.com">
+</div>
                     <div class="form-group" style="margin-bottom: 0;">
                         <label class="form-label">Password Awal <span class="req">*</span></label>
                         <input type="password" name="password" class="form-control" placeholder="Password..." required>
@@ -335,28 +379,24 @@
          ========================================== -->
     <script>
         const PAGE_ROUTES = {
-            'page-dashboard': 'index.html',
-            'page-berita': 'berita.html',
-            'page-form-berita': 'form-berita.html',
-            'page-kategori': 'kategori.html',
-            'page-komentar': 'komentar.html',
-            'page-galeri': 'galeri.html',
-            'page-pengumuman': 'pengumuman.html',
-            'page-jadwal': 'jadwal.html',
-            'page-akun': 'akun.html',
-            'page-riwayat': 'riwayat.html',
-            'page-backup': 'backup.html',
-            'page-pengaturan': 'pengaturan.html',
-            'page-password': 'password.html',
-            'page-tentang': 'tentang.html',
-            'page-bantuan': 'bantuan.html',
-            'page-keamanan': 'keamanan.html',
-            'page-kontak': 'kontak.html'
+            'page-dashboard': 'index.php',
+            'page-berita': 'berita.php',
+            'page-form-berita': 'form-berita.php',
+            'page-kategori': 'kategori.php',
+            'page-komentar': 'komentar.php',
+            'page-galeri': 'galeri.php',
+            'page-pengumuman': 'pengumuman.php',
+            'page-jadwal': 'jadwal.php',
+            'page-akun': 'akun.php',
+            'page-riwayat': 'riwayat.php',
+            'page-backup': 'backup.php',
+            'page-pengaturan': 'pengaturan.php',
+            'page-password': 'password.php'
         };
 
-        // 1. Live Tanggal & Waktu WIB pada Header Dashboard
-        function updateClockWIB() {
-            const now = new Date();
+        // 1. Live Tanggal & Waktu WITA pada Header Dashboard
+        function updateClockWITA() {
+            const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Makassar' }));
             const hariList = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
             const bulanList = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
             
@@ -369,11 +409,11 @@
 
             const el = document.getElementById('live-clock-text');
             if (el) {
-                el.textContent = `${hari}, ${tgl} ${bulan} ${tahun} • ${jam}:${menit} WIB`;
+                el.textContent = `${hari}, ${tgl} ${bulan} ${tahun} • ${jam}:${menit} WITA`;
             }
         }
-        updateClockWIB();
-        setInterval(updateClockWIB, 30000);
+        updateClockWITA();
+        setInterval(updateClockWITA, 30000);
 
         // 2. Navigasi Multi-Halaman
         function navigateTo(pageId, triggerEl) {
@@ -451,7 +491,7 @@
         }
 
         function masukDashboardLangsung() {
-            window.location.href = 'index.html';
+            window.location.href = 'index.php';
         }
 
         function bukaModalLogout() {
@@ -461,12 +501,12 @@
 
         function prosesLogout() {
             tutupModal('modal-logout');
-            window.location.href = 'login.html';
+            window.location.href = 'login.php';
         }
 
         // 7. Buka Form Berita & Auto-Slug
         function bukaFormBerita() {
-            window.location.href = 'form-berita.html';
+            window.location.href = 'form-berita.php';
         }
 
         const judulBeritaInput = document.getElementById('judul_berita');
@@ -630,19 +670,17 @@
 
         const formGantiPassword = document.getElementById('form-ganti-password');
         if (formGantiPassword) {
-            formGantiPassword.addEventListener('submit', function(e) {
-                e.preventDefault();
-                const lama = document.getElementById('pass_lama').value;
-                const baru = document.getElementById('pass_baru').value;
-                const konf = document.getElementById('pass_konfirmasi').value;
+formGantiPassword.addEventListener('submit', function(e) {
+    const lama = document.getElementById('pass_lama').value;
+    const baru = document.getElementById('pass_baru').value;
+    const konf = document.getElementById('pass_konfirmasi').value;
 
-                if (!lama || baru.length < 8 || baru !== konf) {
-                    showToast('Pastikan password lama diisi, password baru min. 8 karakter, dan konfirmasi cocok.', 'error');
-                    return;
-                }
-                showToast('Validasi Password lolos! Siap diproses Backend.', 'success');
-                this.reset();
-            });
+    if (!lama || baru.length < 8 || baru !== konf) {
+        e.preventDefault();   // tahan form HANYA kalau isiannya bermasalah
+        showToast('Pastikan password lama diisi, password baru min. 8 karakter, dan konfirmasi cocok.', 'error');
+    }
+    // kalau semuanya benar: biarkan form terkirim ke proses_ganti_password.php
+});
         }
 
         // 12. Utilitas UI Lainnya
@@ -671,7 +709,7 @@
             e.preventDefault();
             const q = document.getElementById('global-search-input').value.trim();
             if (!q) return;
-            window.location.href = 'berita.html';
+            window.location.href = 'berita.php';
         }
 
         function showToast(message, type = 'info') {

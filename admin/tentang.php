@@ -1,9 +1,13 @@
+<?php
+require "includes/auth.php";   // pinjam penjaga pintu (sekaligus menyalakan session)
+wajib_login();                 // belum punya gelang? langsung diusir ke login.php
+?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Dashboard - TanwirNews</title>
+    <title>Tentang TanwirNews - Admin Dashboard</title>
     <!-- Google Fonts: Plus Jakarta Sans & Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -96,7 +100,7 @@
                     <span class="nav-left"><i class="fa-solid fa-clock-rotate-left"></i> Riwayat Aktivitas</span>
                 </button>
 
-                <button class="nav-item active" data-target="page-backup" onclick="navigateTo('page-backup', this)">
+                <button class="nav-item" data-target="page-backup" onclick="navigateTo('page-backup', this)">
                     <span class="nav-left"><i class="fa-solid fa-database"></i> Backup Database</span>
                 </button>
 
@@ -209,39 +213,91 @@
             <main class="content-body">
 
                 <!-- ==========================================
-                     VIEW 11: BACKUP DATABASE
+                     HALAMAN TENTANG PORTAL
                      ========================================== -->
-                <section id="page-backup" class="page-section active">
+                <section id="page-tentang" class="page-section active">
                     <div class="page-header-row">
                         <div class="page-title-box">
-                            <h2>Backup Database</h2>
-                            <p>Unduh salinan struktur dan data MySQL (<code>.sql</code>) untuk keamanan data pondok.</p>
+                            <h2>Tentang TanwirNews</h2>
+                            <p>Profil sistem portal berita, informasi, dan inspirasi resmi lingkungan pondok pesantren.</p>
                         </div>
+                        <button class="btn btn-outline" onclick="navigateTo('page-dashboard')">
+                            <i class="fa-solid fa-arrow-left"></i> Kembali ke Dashboard
+                        </button>
                     </div>
 
-                    <div class="card">
-                        <div class="card-body" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
-                            <div>
-                                <h3 style="font-size: 16px; margin-bottom: 4px;">Ekspor Database TanwirNews (.SQL)</h3>
-                                <p style="font-size: 13px; color: var(--text-muted);">Mencadangkan tabel <code>users</code>, <code>categories</code>, dan <code>news</code>.</p>
+                    <div class="mid-grid">
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="card-title">
+                                    <i class="fa-solid fa-circle-info"></i>
+                                    <span>Gambaran Umum Sistem</span>
+                                </div>
                             </div>
-                            <button class="btn btn-primary" onclick="showToast('Endpoint siap: Hubungkan ke script export_db.php pada Backend.', 'info')">
-                                <i class="fa-solid fa-download"></i> Unduh Backup SQL
-                            </button>
+                            <div class="card-body" style="font-size: 14px; line-height: 1.7; color: #334155;">
+                                <p style="margin-bottom: 12px;">
+                                    <strong>TanwirNews</strong> adalah sistem manajemen konten (CMS) dan portal informasi digital yang dirancang khusus untuk mempublikasikan berita kegiatan, jadwal kajian, pengumuman resmi, serta dokumentasi galeri di lingkungan pondok pesantren.
+                                </p>
+                                <p style="margin-bottom: 14px;">
+                                    Dashboard Admin ini memudahkan pengelola redaksi dalam menyusun artikel, mengelompokkan kategori berita, menjadwalkan waktu tayang otomatis, hingga memoderasi komentar pengunjung sebelum tampil ke publik.
+                                </p>
+                                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 16px;">
+                                    <div style="padding: 14px; border: 1px solid var(--border-color); border-radius: 10px; background: #F8FAFC;">
+                                        <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 4px;">Versi Aplikasi</div>
+                                        <div style="font-weight: 700; color: var(--text-dark);">v1.0.0 (Rilis 2026)</div>
+                                    </div>
+                                    <div style="padding: 14px; border: 1px solid var(--border-color); border-radius: 10px; background: #F8FAFC;">
+                                        <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 4px;">Pengembang</div>
+                                        <div style="font-weight: 700; color: var(--text-dark);">Tim XII PPLG</div>
+                                    </div>
+                                    <div style="padding: 14px; border: 1px solid var(--border-color); border-radius: 10px; background: #F8FAFC;">
+                                        <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 4px;">Arsitektur</div>
+                                        <div style="font-weight: 700; color: var(--text-dark);">PHP Native &amp; MySQL</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-header-red">
+                                <div class="title">
+                                    <i class="fa-solid fa-layer-group"></i>
+                                    <span>Fitur Utama Redaksi</span>
+                                </div>
+                            </div>
+                            <div class="card-body" style="font-size: 13.5px; color: #334155;">
+                                <ul style="list-style: none; display: flex; flex-direction: column; gap: 12px;">
+                                    <li style="display: flex; gap: 10px; align-items: flex-start;">
+                                        <i class="fa-solid fa-circle-check" style="color: var(--primary-red); margin-top: 3px;"></i>
+                                        <span><strong>Manajemen Artikel &amp; Draft:</strong> Menyimpan tulisan sementara maupun menjadwalkan publikasi otomatis.</span>
+                                    </li>
+                                    <li style="display: flex; gap: 10px; align-items: flex-start;">
+                                        <i class="fa-solid fa-circle-check" style="color: var(--primary-red); margin-top: 3px;"></i>
+                                        <span><strong>Kategorisasi Terstruktur:</strong> Memisahkan berita kajian, pengumuman santri, dan prestasi.</span>
+                                    </li>
+                                    <li style="display: flex; gap: 10px; align-items: flex-start;">
+                                        <i class="fa-solid fa-circle-check" style="color: var(--primary-red); margin-top: 3px;"></i>
+                                        <span><strong>Moderasi Komentar:</strong> Menyaring tanggapan pembaca agar tetap santun dan relevan.</span>
+                                    </li>
+                                    <li style="display: flex; gap: 10px; align-items: flex-start;">
+                                        <i class="fa-solid fa-circle-check" style="color: var(--primary-red); margin-top: 3px;"></i>
+                                        <span><strong>Cadangan Database:</strong> Ekspor berkala file SQL untuk menjaga integritas data portal.</span>
+                                    </li>
+                                </ul>
+                            </div>
                         </div>
                     </div>
                 </section>
-
-            </main>
+</main>
 
             <!-- FOOTER MARUN GELAP -->
             <footer class="admin-footer">
                 <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
                 <div class="footer-links">
-                    <a href="tentang.html">Tentang</a>
-                    <a href="bantuan.html">Bantuan</a>
-                    <a href="keamanan.html">Keamanan</a>
-                    <a href="kontak.html">Kontak</a>
+                    <a href="tentang.php">Tentang</a>
+                    <a href="bantuan.php">Bantuan</a>
+                    <a href="keamanan.php">Keamanan</a>
+                    <a href="kontak.php">Kontak</a>
                 </div>
             </footer>
         </div>
@@ -337,28 +393,28 @@
          ========================================== -->
     <script>
         const PAGE_ROUTES = {
-            'page-dashboard': 'index.html',
-            'page-berita': 'berita.html',
-            'page-form-berita': 'form-berita.html',
-            'page-kategori': 'kategori.html',
-            'page-komentar': 'komentar.html',
-            'page-galeri': 'galeri.html',
-            'page-pengumuman': 'pengumuman.html',
-            'page-jadwal': 'jadwal.html',
-            'page-akun': 'akun.html',
-            'page-riwayat': 'riwayat.html',
-            'page-backup': 'backup.html',
-            'page-pengaturan': 'pengaturan.html',
-            'page-password': 'password.html',
-            'page-tentang': 'tentang.html',
-            'page-bantuan': 'bantuan.html',
-            'page-keamanan': 'keamanan.html',
-            'page-kontak': 'kontak.html'
+            'page-dashboard': 'index.php',
+            'page-berita': 'berita.php',
+            'page-form-berita': 'form-berita.php',
+            'page-kategori': 'kategori.php',
+            'page-komentar': 'komentar.php',
+            'page-galeri': 'galeri.php',
+            'page-pengumuman': 'pengumuman.php',
+            'page-jadwal': 'jadwal.php',
+            'page-akun': 'akun.php',
+            'page-riwayat': 'riwayat.php',
+            'page-backup': 'backup.php',
+            'page-pengaturan': 'pengaturan.php',
+            'page-password': 'password.php',
+            'page-tentang': 'tentang.php',
+            'page-bantuan': 'bantuan.php',
+            'page-keamanan': 'keamanan.php',
+            'page-kontak': 'kontak.php'
         };
 
-        // 1. Live Tanggal & Waktu WIB pada Header Dashboard
-        function updateClockWIB() {
-            const now = new Date();
+        // 1. Live Tanggal & Waktu WITA pada Header Dashboard
+        function updateClockWITA() {
+            const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Makassar' }));
             const hariList = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
             const bulanList = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
             
@@ -371,11 +427,11 @@
 
             const el = document.getElementById('live-clock-text');
             if (el) {
-                el.textContent = `${hari}, ${tgl} ${bulan} ${tahun} • ${jam}:${menit} WIB`;
+                el.textContent = `${hari}, ${tgl} ${bulan} ${tahun} • ${jam}:${menit} WITA`;
             }
         }
-        updateClockWIB();
-        setInterval(updateClockWIB, 30000);
+        updateClockWITA();
+        setInterval(updateClockWITA, 30000);
 
         // 2. Navigasi Multi-Halaman
         function navigateTo(pageId, triggerEl) {
@@ -453,7 +509,7 @@
         }
 
         function masukDashboardLangsung() {
-            window.location.href = 'index.html';
+            window.location.href = 'index.php';
         }
 
         function bukaModalLogout() {
@@ -463,12 +519,12 @@
 
         function prosesLogout() {
             tutupModal('modal-logout');
-            window.location.href = 'login.html';
+            window.location.href = 'login.php';
         }
 
         // 7. Buka Form Berita & Auto-Slug
         function bukaFormBerita() {
-            window.location.href = 'form-berita.html';
+            window.location.href = 'form-berita.php';
         }
 
         const judulBeritaInput = document.getElementById('judul_berita');
@@ -673,7 +729,7 @@
             e.preventDefault();
             const q = document.getElementById('global-search-input').value.trim();
             if (!q) return;
-            window.location.href = 'berita.html';
+            window.location.href = 'berita.php';
         }
 
         function showToast(message, type = 'info') {

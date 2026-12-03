@@ -1,5 +1,9 @@
-<!DOCTYPE html>
-<html lang="id">
+<?php
+require "includes/auth.php";   // pinjam penjaga pintu (sekaligus menyalakan session)
+wajib_login();                 // belum punya gelang? langsung diusir ke login.php
+?>
+<!DOCTYPE php>
+<php lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -41,15 +45,15 @@
 
                 <!-- Kelola Berita + Submenu -->
                 <div>
-                    <button class="nav-item" id="btn-menu-berita" class="nav-item active open" onclick="toggleSubmenu('submenu-berita', this)">
+                    <button class="nav-item" id="btn-menu-berita" onclick="toggleSubmenu('submenu-berita', this)">
                         <span class="nav-left"><i class="fa-solid fa-newspaper"></i> Kelola Berita</span>
                         <i class="fa-solid fa-chevron-down chevron"></i>
                     </button>
-                    <div id="submenu-berita" class="submenu open">
+                    <div id="submenu-berita" class="submenu">
                         <button class="submenu-item" data-target="page-berita" onclick="navigateTo('page-berita', this)">
                             <i class="fa-solid fa-circle-dot"></i> Daftar Berita
                         </button>
-                        <button class="submenu-item active" data-target="page-form-berita" onclick="bukaFormBerita()">
+                        <button class="submenu-item" data-target="page-form-berita" onclick="bukaFormBerita()">
                             <i class="fa-solid fa-circle-dot"></i> Tambah Berita Baru
                         </button>
                     </div>
@@ -64,7 +68,7 @@
                     <span class="nav-badge" id="sidebar-komentar-badge">0</span>
                 </button>
 
-                <button class="nav-item" data-target="page-galeri" onclick="navigateTo('page-galeri', this)">
+                <button class="nav-item active" data-target="page-galeri" onclick="navigateTo('page-galeri', this)">
                     <span class="nav-left"><i class="fa-solid fa-images"></i> Galeri Foto</span>
                 </button>
 
@@ -209,139 +213,29 @@
             <main class="content-body">
 
                 <!-- ==========================================
-                     VIEW 3: FORM TAMBAH / EDIT BERITA
+                     VIEW 6: GALERI FOTO
                      ========================================== -->
-                <section id="page-form-berita" class="page-section active">
+                <section id="page-galeri" class="page-section active">
                     <div class="page-header-row">
                         <div class="page-title-box">
-                            <h2 id="form-berita-heading">Tambah Berita Baru</h2>
-                            <p>Lengkapi informasi berita. Berita berstatus <strong>Draft</strong> tidak akan tampil di halaman publik.</p>
+                            <h2>Galeri Foto Pondok</h2>
+                            <p>Kelola aset dokumentasi foto kegiatan pondok pesantren.</p>
                         </div>
-                        <button class="btn btn-outline" onclick="navigateTo('page-berita')">
-                            <i class="fa-solid fa-arrow-left"></i> Kembali ke Daftar
+                        <button class="btn btn-primary" onclick="document.getElementById('input-galeri-cepat').click()">
+                            <i class="fa-solid fa-cloud-arrow-up"></i> Upload Foto Baru
                         </button>
+                        <input type="file" id="input-galeri-cepat" accept="image/*" style="display: none;" onchange="showToast('Antarmuka siap: File gambar dipilih untuk diunggah ke server.', 'success')">
                     </div>
 
-                    <!-- Form dengan atribut name & enctype siap untuk PHP Backend 2 -->
-                    <form id="form-kelola-berita" action="proses_berita.php" method="POST" enctype="multipart/form-data" novalidate>
-                        <input type="hidden" name="csrf_token" value="TOKEN_CSRF_BACKEND_2">
-                        <input type="hidden" name="news_id" id="input-news-id" value="">
-
-                        <div class="form-layout-grid">
-                            <!-- Kolom Kiri: Judul & Konten Utama -->
-                            <div class="card">
-                                <div class="card-header">
-                                    <div class="card-title">
-                                        <i class="fa-solid fa-pen-to-square"></i>
-                                        <span>Konten Artikel Berita</span>
-                                    </div>
-                                </div>
-                                <div class="card-body">
-                                    <div class="form-group">
-                                        <label class="form-label" for="judul_berita">Judul Berita <span class="req">*</span></label>
-                                        <input type="text" id="judul_berita" name="title" class="form-control" placeholder="Contoh: Kajian Rutin Kitab Kuning Akhir Pekan di Masjid Pondok..." required>
-                                        <div class="error-text" id="err-judul">Judul berita wajib diisi minimal 5 karakter.</div>
-                                    </div>
-
-                                    <div class="form-group">
-                                        <label class="form-label" for="slug_berita">Slug URL (Otomatis)</label>
-                                        <input type="text" id="slug_berita" name="slug" class="form-control" placeholder="kajian-rutin-kitab-kuning-akhir-pekan" readonly style="background: #F8FAFC; color: var(--text-muted);">
-                                        <div class="form-hint">Digunakan untuk URL ramah SEO pada halaman detail berita pengunjung.</div>
-                                    </div>
-
-                                    <div class="form-group" style="margin-bottom: 0;">
-                                        <label class="form-label" for="isi_berita">Isi Berita <span class="req">*</span></label>
-                                        <!-- Simple Formatting Toolbar -->
-                                        <div style="display: flex; gap: 6px; padding: 8px; background: #F8FAFC; border: 1px solid var(--border-color); border-bottom: none; border-radius: 8px 8px 0 0; flex-wrap: wrap;">
-                                            <button type="button" class="btn btn-outline btn-sm" onclick="formatTeks('bold')" title="Tebal"><i class="fa-solid fa-bold"></i></button>
-                                            <button type="button" class="btn btn-outline btn-sm" onclick="formatTeks('italic')" title="Miring"><i class="fa-solid fa-italic"></i></button>
-                                            <button type="button" class="btn btn-outline btn-sm" onclick="formatTeks('heading')" title="Subjudul"><i class="fa-solid fa-heading"></i></button>
-                                            <button type="button" class="btn btn-outline btn-sm" onclick="formatTeks('quote')" title="Kutipan"><i class="fa-solid fa-quote-right"></i></button>
-                                            <button type="button" class="btn btn-outline btn-sm" onclick="formatTeks('list')" title="Daftar Poin"><i class="fa-solid fa-list-ul"></i></button>
-                                        </div>
-                                        <textarea id="isi_berita" name="content" class="form-control" style="border-radius: 0 0 8px 8px; min-height: 290px;" placeholder="Tuliskan isi lengkap berita, pengumuman, atau liputan kegiatan pondok di sini..." required></textarea>
-                                        <div class="error-text" id="err-isi">Isi berita tidak boleh kosong.</div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Kolom Kanan: Pengaturan Publikasi, Relasi Kategori & Upload Gambar -->
-                            <div style="display: flex; flex-direction: column; gap: 18px;">
-                                <!-- Card Publikasi -->
-                                <div class="card">
-                                    <div class="card-header">
-                                        <div class="card-title">
-                                            <i class="fa-solid fa-paper-plane"></i>
-                                            <span>Pengaturan Publikasi</span>
-                                        </div>
-                                    </div>
-                                    <div class="card-body">
-                                        <div class="form-group">
-                                            <label class="form-label" for="kategori_berita">Kategori Berita (FK) <span class="req">*</span></label>
-                                            <select id="kategori_berita" name="category_id" class="form-control" required>
-                                                <option value="">-- Pilih Kategori --</option>
-                                                <!-- Backend 2: Populate dari tabel categories (id, name) -->
-                                                <option value="" disabled>Belum ada kategori di database (Isi di menu Kelola Kategori)</option>
-                                            </select>
-                                            <div class="error-text" id="err-kategori">Silakan pilih kategori berita.</div>
-                                            <div class="form-hint">Relasi ke tabel <code>categories</code>. <a href="javascript:void(0)" onclick="navigateTo('page-kategori')" style="color: var(--primary-red); font-weight: 600;">+ Tambah kategori</a></div>
-                                        </div>
-
-                                        <div class="form-group">
-                                            <label class="form-label" for="status_berita">Status Publikasi <span class="req">*</span></label>
-                                            <select id="status_berita" name="status" class="form-control" onchange="toggleJadwalInput()">
-                                                <option value="draft">Draft (Simpan Sementara - Tidak Tampil Publik)</option>
-                                                <option value="published">Dipublikasikan (Tampil di Halaman Pengunjung)</option>
-                                                <option value="scheduled">Terjadwal (Publikasi Otomatis)</option>
-                                            </select>
-                                        </div>
-
-                                        <div class="form-group" id="group-tanggal-publikasi">
-                                            <label class="form-label" for="tanggal_publikasi">Tanggal & Waktu</label>
-                                            <input type="datetime-local" id="tanggal_publikasi" name="published_at" class="form-control">
-                                        </div>
-
-                                        <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 16px;">
-                                            <button type="button" class="btn btn-outline" style="width: 100%; justify-content: center;" onclick="bukaPreviewBerita()">
-                                                <i class="fa-regular fa-eye"></i> Preview Tampilan Berita
-                                            </button>
-                                            <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center;">
-                                                <i class="fa-solid fa-floppy-disk"></i> Simpan Berita
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- Card Upload Gambar Berita -->
-                                <div class="card">
-                                    <div class="card-header">
-                                        <div class="card-title">
-                                            <i class="fa-regular fa-image"></i>
-                                            <span>Gambar Utama Berita</span>
-                                        </div>
-                                    </div>
-                                    <div class="card-body">
-                                        <div class="upload-dropzone" id="upload-dropzone" onclick="document.getElementById('gambar_berita').click()">
-                                            <input type="file" id="gambar_berita" name="image" accept="image/jpeg,image/png,image/webp" style="display: none;" onchange="handleImageUpload(event)">
-                                            <div id="upload-placeholder">
-                                                <i class="fa-solid fa-cloud-arrow-up"></i>
-                                                <p style="font-size: 13px; font-weight: 600; color: var(--text-dark);">Klik untuk pilih gambar berita</p>
-                                                <span>Format: JPG, PNG, WEBP (Maks. 2MB)</span>
-                                            </div>
-                                            <div id="upload-preview-wrap" class="upload-preview-wrap">
-                                                <img id="upload-preview-img" src="" alt="Preview Gambar Berita">
-                                                <div style="margin-top: 8px; display: flex; justify-content: space-between; align-items: center;">
-                                                    <span id="upload-file-name" style="font-size: 11px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px;"></span>
-                                                    <button type="button" class="btn btn-danger btn-sm" onclick="hapusGambarUpload(event)">Hapus</button>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div class="error-text" id="err-gambar">Format file tidak didukung atau ukuran melebihi 2MB.</div>
-                                    </div>
-                                </div>
+                    <div class="card">
+                        <div class="card-body">
+                            <div class="empty-state">
+                                <div class="empty-icon"><i class="fa-regular fa-images"></i></div>
+                                <h4>Galeri Foto Masih Kosong</h4>
+                                <p>Belum ada file gambar dokumentasi yang tersimpan di server.</p>
                             </div>
                         </div>
-                    </form>
+                    </div>
                 </section>
 
             </main>
@@ -349,12 +243,12 @@
             <!-- FOOTER MARUN GELAP -->
             <footer class="admin-footer">
                 <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
-                <div class="footer-links">
-                    <a href="tentang.html">Tentang</a>
-                    <a href="bantuan.html">Bantuan</a>
-                    <a href="keamanan.html">Keamanan</a>
-                    <a href="kontak.html">Kontak</a>
-                </div>
+<div class="footer-links">
+    <a href="tentang.php">Tentang</a>
+    <a href="bantuan.php">Bantuan</a>
+    <a href="keamanan.php">Keamanan</a>
+    <a href="kontak.php">Kontak</a>
+</div>
             </footer>
         </div>
     </div>
@@ -449,28 +343,24 @@
          ========================================== -->
     <script>
         const PAGE_ROUTES = {
-            'page-dashboard': 'index.html',
-            'page-berita': 'berita.html',
-            'page-form-berita': 'form-berita.html',
-            'page-kategori': 'kategori.html',
-            'page-komentar': 'komentar.html',
-            'page-galeri': 'galeri.html',
-            'page-pengumuman': 'pengumuman.html',
-            'page-jadwal': 'jadwal.html',
-            'page-akun': 'akun.html',
-            'page-riwayat': 'riwayat.html',
-            'page-backup': 'backup.html',
-            'page-pengaturan': 'pengaturan.html',
-            'page-password': 'password.html',
-            'page-tentang': 'tentang.html',
-            'page-bantuan': 'bantuan.html',
-            'page-keamanan': 'keamanan.html',
-            'page-kontak': 'kontak.html'
+            'page-dashboard': 'index.php',
+            'page-berita': 'berita.php',
+            'page-form-berita': 'form-berita.php',
+            'page-kategori': 'kategori.php',
+            'page-komentar': 'komentar.php',
+            'page-galeri': 'galeri.php',
+            'page-pengumuman': 'pengumuman.php',
+            'page-jadwal': 'jadwal.php',
+            'page-akun': 'akun.php',
+            'page-riwayat': 'riwayat.php',
+            'page-backup': 'backup.php',
+            'page-pengaturan': 'pengaturan.php',
+            'page-password': 'password.php'
         };
 
-        // 1. Live Tanggal & Waktu WIB pada Header Dashboard
-        function updateClockWIB() {
-            const now = new Date();
+        // 1. Live Tanggal & Waktu WITA pada Header Dashboard
+        function updateClockWITA() {
+            const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Makassar' }));
             const hariList = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
             const bulanList = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
             
@@ -483,11 +373,11 @@
 
             const el = document.getElementById('live-clock-text');
             if (el) {
-                el.textContent = `${hari}, ${tgl} ${bulan} ${tahun} • ${jam}:${menit} WIB`;
+                el.textContent = `${hari}, ${tgl} ${bulan} ${tahun} • ${jam}:${menit} WITA`;
             }
         }
-        updateClockWIB();
-        setInterval(updateClockWIB, 30000);
+        updateClockWITA();
+        setInterval(updateClockWITA, 30000);
 
         // 2. Navigasi Multi-Halaman
         function navigateTo(pageId, triggerEl) {
@@ -565,7 +455,7 @@
         }
 
         function masukDashboardLangsung() {
-            window.location.href = 'index.html';
+            window.location.href = 'index.php';
         }
 
         function bukaModalLogout() {
@@ -575,12 +465,12 @@
 
         function prosesLogout() {
             tutupModal('modal-logout');
-            window.location.href = 'login.html';
+            window.location.href = 'login.php';
         }
 
         // 7. Buka Form Berita & Auto-Slug
         function bukaFormBerita() {
-            window.location.href = 'form-berita.html';
+            window.location.href = 'form-berita.php';
         }
 
         const judulBeritaInput = document.getElementById('judul_berita');
@@ -785,7 +675,7 @@
             e.preventDefault();
             const q = document.getElementById('global-search-input').value.trim();
             if (!q) return;
-            window.location.href = 'berita.html';
+            window.location.href = 'berita.php';
         }
 
         function showToast(message, type = 'info') {
@@ -798,7 +688,7 @@
             if (type === 'success') icon = 'fa-circle-check';
             if (type === 'error') icon = 'fa-circle-exclamation';
 
-            toast.innerHTML = `<i class="fa-solid ${icon}"></i><span>${message}</span>`;
+            toast.innerphp = `<i class="fa-solid ${icon}"></i><span>${message}</span>`;
             container.appendChild(toast);
 
             setTimeout(() => {
@@ -810,4 +700,4 @@
         }
     </script>
 </body>
-</html>
+</php>

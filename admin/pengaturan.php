@@ -1,3 +1,7 @@
+<?php
+require "includes/auth.php";   // pinjam penjaga pintu (sekaligus menyalakan session)
+wajib_login();                 // belum punya gelang? langsung diusir ke login.php
+?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -64,7 +68,7 @@
                     <span class="nav-badge" id="sidebar-komentar-badge">0</span>
                 </button>
 
-                <button class="nav-item active" data-target="page-galeri" onclick="navigateTo('page-galeri', this)">
+                <button class="nav-item" data-target="page-galeri" onclick="navigateTo('page-galeri', this)">
                     <span class="nav-left"><i class="fa-solid fa-images"></i> Galeri Foto</span>
                 </button>
 
@@ -102,12 +106,12 @@
 
                 <!-- Pengaturan + Submenu -->
                 <div>
-                    <button class="nav-item" onclick="toggleSubmenu('submenu-pengaturan', this)">
+                    <button class="nav-item active open" onclick="toggleSubmenu('submenu-pengaturan', this)">
                         <span class="nav-left"><i class="fa-solid fa-gear"></i> Pengaturan</span>
                         <i class="fa-solid fa-chevron-down chevron"></i>
                     </button>
-                    <div id="submenu-pengaturan" class="submenu">
-                        <button class="submenu-item" data-target="page-pengaturan" onclick="navigateTo('page-pengaturan', this)">
+                    <div id="submenu-pengaturan" class="submenu open">
+                        <button class="submenu-item active" data-target="page-pengaturan" onclick="navigateTo('page-pengaturan', this)">
                             <i class="fa-solid fa-circle-dot"></i> Identitas Portal
                         </button>
                     </div>
@@ -209,27 +213,35 @@
             <main class="content-body">
 
                 <!-- ==========================================
-                     VIEW 6: GALERI FOTO
+                     VIEW 12: PENGATURAN PORTAL
                      ========================================== -->
-                <section id="page-galeri" class="page-section active">
+                <section id="page-pengaturan" class="page-section active">
                     <div class="page-header-row">
                         <div class="page-title-box">
-                            <h2>Galeri Foto Pondok</h2>
-                            <p>Kelola aset dokumentasi foto kegiatan pondok pesantren.</p>
+                            <h2>Pengaturan Portal</h2>
+                            <p>Konfigurasi identitas umum portal berita TanwirNews.</p>
                         </div>
-                        <button class="btn btn-primary" onclick="document.getElementById('input-galeri-cepat').click()">
-                            <i class="fa-solid fa-cloud-arrow-up"></i> Upload Foto Baru
-                        </button>
-                        <input type="file" id="input-galeri-cepat" accept="image/*" style="display: none;" onchange="showToast('Antarmuka siap: File gambar dipilih untuk diunggah ke server.', 'success')">
                     </div>
 
-                    <div class="card">
+                    <div class="card" style="max-width: 680px;">
                         <div class="card-body">
-                            <div class="empty-state">
-                                <div class="empty-icon"><i class="fa-regular fa-images"></i></div>
-                                <h4>Galeri Foto Masih Kosong</h4>
-                                <p>Belum ada file gambar dokumentasi yang tersimpan di server.</p>
-                            </div>
+                            <form onsubmit="event.preventDefault(); showToast('Pengaturan portal siap disimpan ke Backend.', 'success');">
+                                <div class="form-group">
+                                    <label class="form-label">Nama Portal</label>
+                                    <input type="text" class="form-control" value="TanwirNews">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Tagline / Slogan</label>
+                                    <input type="text" class="form-control" value="Berita • Informasi • Inspirasi">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Jumlah Berita per Halaman (Pagination Publik)</label>
+                                    <input type="number" class="form-control" value="6" min="1" max="50">
+                                </div>
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="fa-solid fa-floppy-disk"></i> Simpan Pengaturan
+                                </button>
+                            </form>
                         </div>
                     </div>
                 </section>
@@ -239,12 +251,12 @@
             <!-- FOOTER MARUN GELAP -->
             <footer class="admin-footer">
                 <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
-                <div class="footer-links">
-                    <a href="tentang.html">Tentang</a>
-                    <a href="bantuan.html">Bantuan</a>
-                    <a href="keamanan.html">Keamanan</a>
-                    <a href="kontak.html">Kontak</a>
-                </div>
+<div class="footer-links">
+    <a href="tentang.php">Tentang</a>
+    <a href="bantuan.php">Bantuan</a>
+    <a href="keamanan.php">Keamanan</a>
+    <a href="kontak.php">Kontak</a>
+</div>
             </footer>
         </div>
     </div>
@@ -339,28 +351,24 @@
          ========================================== -->
     <script>
         const PAGE_ROUTES = {
-            'page-dashboard': 'index.html',
-            'page-berita': 'berita.html',
-            'page-form-berita': 'form-berita.html',
-            'page-kategori': 'kategori.html',
-            'page-komentar': 'komentar.html',
-            'page-galeri': 'galeri.html',
-            'page-pengumuman': 'pengumuman.html',
-            'page-jadwal': 'jadwal.html',
-            'page-akun': 'akun.html',
-            'page-riwayat': 'riwayat.html',
-            'page-backup': 'backup.html',
-            'page-pengaturan': 'pengaturan.html',
-            'page-password': 'password.html',
-            'page-tentang': 'tentang.html',
-            'page-bantuan': 'bantuan.html',
-            'page-keamanan': 'keamanan.html',
-            'page-kontak': 'kontak.html'
+            'page-dashboard': 'index.php',
+            'page-berita': 'berita.php',
+            'page-form-berita': 'form-berita.php',
+            'page-kategori': 'kategori.php',
+            'page-komentar': 'komentar.php',
+            'page-galeri': 'galeri.php',
+            'page-pengumuman': 'pengumuman.php',
+            'page-jadwal': 'jadwal.php',
+            'page-akun': 'akun.php',
+            'page-riwayat': 'riwayat.php',
+            'page-backup': 'backup.php',
+            'page-pengaturan': 'pengaturan.php',
+            'page-password': 'password.php'
         };
 
-        // 1. Live Tanggal & Waktu WIB pada Header Dashboard
-        function updateClockWIB() {
-            const now = new Date();
+        // 1. Live Tanggal & Waktu WITA pada Header Dashboard
+        function updateClockWITA() {
+            const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Makassar' }));
             const hariList = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
             const bulanList = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
             
@@ -373,11 +381,11 @@
 
             const el = document.getElementById('live-clock-text');
             if (el) {
-                el.textContent = `${hari}, ${tgl} ${bulan} ${tahun} • ${jam}:${menit} WIB`;
+                el.textContent = `${hari}, ${tgl} ${bulan} ${tahun} • ${jam}:${menit} WITA`;
             }
         }
-        updateClockWIB();
-        setInterval(updateClockWIB, 30000);
+        updateClockWITA();
+        setInterval(updateClockWITA, 30000);
 
         // 2. Navigasi Multi-Halaman
         function navigateTo(pageId, triggerEl) {
@@ -455,7 +463,7 @@
         }
 
         function masukDashboardLangsung() {
-            window.location.href = 'index.html';
+            window.location.href = 'index.php';
         }
 
         function bukaModalLogout() {
@@ -465,12 +473,12 @@
 
         function prosesLogout() {
             tutupModal('modal-logout');
-            window.location.href = 'login.html';
+            window.location.href = 'login.php';
         }
 
         // 7. Buka Form Berita & Auto-Slug
         function bukaFormBerita() {
-            window.location.href = 'form-berita.html';
+            window.location.href = 'form-berita.php';
         }
 
         const judulBeritaInput = document.getElementById('judul_berita');
@@ -675,7 +683,7 @@
             e.preventDefault();
             const q = document.getElementById('global-search-input').value.trim();
             if (!q) return;
-            window.location.href = 'berita.html';
+            window.location.href = 'berita.php';
         }
 
         function showToast(message, type = 'info') {

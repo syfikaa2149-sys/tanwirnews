@@ -1,5 +1,9 @@
-<!DOCTYPE html>
-<html lang="id">
+<?php
+require "includes/auth.php";   // pinjam penjaga pintu (sekaligus menyalakan session)
+wajib_login();                 // belum punya gelang? langsung diusir ke login.php
+?>
+<!DOCTYPE php>
+<php lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -35,7 +39,7 @@
             </div>
 
             <nav class="sidebar-menu">
-                <button class="nav-item" data-target="page-dashboard" onclick="navigateTo('page-dashboard', this)">
+                <button class="nav-item active" data-target="page-dashboard" onclick="navigateTo('page-dashboard', this)">
                     <span class="nav-left"><i class="fa-solid fa-house"></i> Dashboard</span>
                 </button>
 
@@ -59,7 +63,7 @@
                     <span class="nav-left"><i class="fa-solid fa-folder-open"></i> Kelola Kategori</span>
                 </button>
 
-                <button class="nav-item active" data-target="page-komentar" onclick="navigateTo('page-komentar', this)">
+                <button class="nav-item" data-target="page-komentar" onclick="navigateTo('page-komentar', this)">
                     <span class="nav-left"><i class="fa-solid fa-comments"></i> Komentar</span>
                     <span class="nav-badge" id="sidebar-komentar-badge">0</span>
                 </button>
@@ -209,50 +213,237 @@
             <main class="content-body">
 
                 <!-- ==========================================
-                     VIEW 5: MODERASI KOMENTAR
+                     VIEW 1: DASHBOARD UTAMA
                      ========================================== -->
-                <section id="page-komentar" class="page-section active">
+                <section id="page-dashboard" class="page-section active">
                     <div class="page-header-row">
                         <div class="page-title-box">
-                            <h2>Moderasi Komentar</h2>
-                            <p>Setujui atau tolak komentar pengunjung sebelum ditampilkan pada halaman detail berita.</p>
+                            <h2>Dashboard</h2>
+                            <p>Selamat datang kembali, Admin TanwirNews!</p>
+                        </div>
+                        <div class="date-pill" id="live-date-pill">
+                            <i class="fa-regular fa-calendar-days"></i>
+                            <span id="live-clock-text">Memuat waktu...</span>
                         </div>
                     </div>
 
-                    <div class="card">
-                        <div class="table-toolbar">
-                            <div class="filter-pills">
-                                <button class="filter-pill active" onclick="filterStatusTab(this, 'Semua')">Semua (0)</button>
-                                <button class="filter-pill" onclick="filterStatusTab(this, 'Menunggu')">Menunggu (0)</button>
-                                <button class="filter-pill" onclick="filterStatusTab(this, 'Disetujui')">Disetujui (0)</button>
-                                <button class="filter-pill" onclick="filterStatusTab(this, 'Ditolak')">Ditolak (0)</button>
+                    <!-- 4 Kartu Statistik (Nilai 0 / Kosong siap di-bind PHP) -->
+                    <div class="stats-grid">
+                        <div class="stat-card red">
+                            <div class="stat-top">
+                                <div class="stat-icon"><i class="fa-solid fa-file-lines"></i></div>
+                                <div class="stat-info">
+                                    <span class="label">Total Berita</span>
+                                    <div class="value" id="stat-total-berita">0</div>
+                                    <span class="trend"><i class="fa-solid fa-minus"></i> Belum ada data</span>
+                                </div>
+                            </div>
+                            <svg class="stat-wave" viewBox="0 0 200 40" preserveAspectRatio="none">
+                                <path d="M0 30 Q 50 10, 100 25 T 200 15 L 200 40 L 0 40 Z" fill="#C40000"/>
+                            </svg>
+                        </div>
+
+                        <div class="stat-card blue">
+                            <div class="stat-top">
+                                <div class="stat-icon"><i class="fa-solid fa-users"></i></div>
+                                <div class="stat-info">
+                                    <span class="label">Total Pengunjung</span>
+                                    <div class="value" id="stat-total-pengunjung">0</div>
+                                    <span class="trend"><i class="fa-solid fa-minus"></i> Menunggu integrasi</span>
+                                </div>
+                            </div>
+                            <svg class="stat-wave" viewBox="0 0 200 40" preserveAspectRatio="none">
+                                <path d="M0 28 Q 60 12, 120 26 T 200 12 L 200 40 L 0 40 Z" fill="#2563EB"/>
+                            </svg>
+                        </div>
+
+                        <div class="stat-card orange">
+                            <div class="stat-top">
+                                <div class="stat-icon"><i class="fa-solid fa-comment-dots"></i></div>
+                                <div class="stat-info">
+                                    <span class="label">Total Komentar</span>
+                                    <div class="value" id="stat-total-komentar">0</div>
+                                    <span class="trend"><i class="fa-solid fa-minus"></i> Belum ada data</span>
+                                </div>
+                            </div>
+                            <svg class="stat-wave" viewBox="0 0 200 40" preserveAspectRatio="none">
+                                <path d="M0 32 Q 55 15, 110 28 T 200 14 L 200 40 L 0 40 Z" fill="#EA580C"/>
+                            </svg>
+                        </div>
+
+                        <div class="stat-card purple">
+                            <div class="stat-top">
+                                <div class="stat-icon"><i class="fa-solid fa-clock"></i></div>
+                                <div class="stat-info">
+                                    <span class="label">Berita Terjadwal</span>
+                                    <div class="value" id="stat-berita-terjadwal">0</div>
+                                    <span class="trend"><i class="fa-solid fa-minus"></i> Belum ada jadwal</span>
+                                </div>
+                            </div>
+                            <svg class="stat-wave" viewBox="0 0 200 40" preserveAspectRatio="none">
+                                <path d="M0 25 Q 50 35, 110 18 T 200 22 L 200 40 L 0 40 Z" fill="#7C3AED"/>
+                            </svg>
+                        </div>
+                    </div>
+
+                    <!-- Baris Tengah: Statistik Pengunjung & Berita Terpopuler -->
+                    <div class="mid-grid">
+                        <!-- Chart Skeleton -->
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="card-title">
+                                    <i class="fa-solid fa-chart-column"></i>
+                                    <span>Statistik Pengunjung</span>
+                                </div>
+                                <div class="filter-pills">
+                                    <button class="filter-pill" onclick="setChartFilter(this)">7 Hari</button>
+                                    <button class="filter-pill active" onclick="setChartFilter(this)">30 Hari</button>
+                                    <button class="filter-pill" onclick="setChartFilter(this)">3 Bulan</button>
+                                    <button class="filter-pill" onclick="setChartFilter(this)">1 Tahun</button>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <div class="chart-skeleton-box">
+                                    <svg viewBox="0 0 600 180" style="width: 100%; height: 185px;">
+                                        <!-- Grid Lines -->
+                                        <line x1="45" y1="20" x2="585" y2="20" stroke="#E2E8F0" stroke-dasharray="4"/>
+                                        <line x1="45" y1="55" x2="585" y2="55" stroke="#E2E8F0" stroke-dasharray="4"/>
+                                        <line x1="45" y1="90" x2="585" y2="90" stroke="#E2E8F0" stroke-dasharray="4"/>
+                                        <line x1="45" y1="125" x2="585" y2="125" stroke="#E2E8F0" stroke-dasharray="4"/>
+                                        <line x1="45" y1="155" x2="585" y2="155" stroke="#CBD5E1" stroke-width="1.5"/>
+                                        
+                                        <!-- Y Axis Labels -->
+                                        <text x="35" y="24" text-anchor="end" font-size="10" fill="#94A3B8">100</text>
+                                        <text x="35" y="59" text-anchor="end" font-size="10" fill="#94A3B8">75</text>
+                                        <text x="35" y="94" text-anchor="end" font-size="10" fill="#94A3B8">50</text>
+                                        <text x="35" y="129" text-anchor="end" font-size="10" fill="#94A3B8">25</text>
+                                        <text x="35" y="158" text-anchor="end" font-size="10" fill="#94A3B8">0</text>
+
+                                        <!-- Baseline Flat Line (0 Data) -->
+                                        <line x1="55" y1="155" x2="575" y2="155" stroke="#C40000" stroke-width="2.5"/>
+                                        <circle cx="55" cy="155" r="3.5" fill="#C40000"/>
+                                        <circle cx="185" cy="155" r="3.5" fill="#C40000"/>
+                                        <circle cx="315" cy="155" r="3.5" fill="#C40000"/>
+                                        <circle cx="445" cy="155" r="3.5" fill="#C40000"/>
+                                        <circle cx="575" cy="155" r="3.5" fill="#C40000"/>
+
+                                        <!-- X Axis Labels -->
+                                        <text x="55" y="172" text-anchor="middle" font-size="10" fill="#94A3B8">Minggu 1</text>
+                                        <text x="185" y="172" text-anchor="middle" font-size="10" fill="#94A3B8">Minggu 2</text>
+                                        <text x="315" y="172" text-anchor="middle" font-size="10" fill="#94A3B8">Minggu 3</text>
+                                        <text x="445" y="172" text-anchor="middle" font-size="10" fill="#94A3B8">Minggu 4</text>
+                                        <text x="575" y="172" text-anchor="middle" font-size="10" fill="#94A3B8">Hari Ini</text>
+                                    </svg>
+                                    <div class="chart-empty-badge">
+                                        <i class="fa-solid fa-chart-line" style="color: var(--primary-red); margin-right: 4px;"></i>
+                                        Grafik siap dihubungkan ke data statistik pengunjung (Backend)
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
-                        <div class="table-responsive">
-                            <table>
-                                <thead>
-                                    <tr>
-                                        <th style="width: 50px;">No</th>
-                                        <th>Pengirim</th>
-                                        <th>Isi Komentar</th>
-                                        <th>Pada Berita</th>
-                                        <th>Status</th>
-                                        <th style="width: 150px; text-align: center;">Aksi Moderasi</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr>
-                                        <td colspan="6">
-                                            <div class="empty-state">
-                                                <div class="empty-icon"><i class="fa-regular fa-comments"></i></div>
-                                                <h4>Belum Ada Komentar Masuk</h4>
-                                                <p>Komentar dari pembaca portal TanwirNews akan muncul di sini untuk dimoderasi oleh admin.</p>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
+                        <!-- Berita Terpopuler -->
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="card-title">
+                                    <i class="fa-solid fa-star"></i>
+                                    <span>Berita Terpopuler</span>
+                                </div>
+                                <button class="link-action" onclick="navigateTo('page-berita')">
+                                    Lihat Semua <i class="fa-solid fa-arrow-right"></i>
+                                </button>
+                            </div>
+                            <div class="card-body">
+                                <div class="empty-state" style="padding: 36px 16px;">
+                                    <div class="empty-icon"><i class="fa-solid fa-ranking-star"></i></div>
+                                    <h4>Belum Ada Peringkat Berita</h4>
+                                    <p>Daftar berita dengan jumlah pembaca tertinggi akan muncul otomatis setelah artikel diterbitkan.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Baris Bawah: Berita Terbaru, Komentar Terbaru, Aksi Cepat -->
+                    <div class="bottom-grid">
+                        <!-- Card Header Merah: Berita Terbaru -->
+                        <div class="card">
+                            <div class="card-header-red">
+                                <div class="title">
+                                    <i class="fa-regular fa-newspaper"></i>
+                                    <span>Berita Terbaru</span>
+                                </div>
+                                <button class="link-white" onclick="navigateTo('page-berita')">
+                                    Lihat Semua <i class="fa-solid fa-arrow-right"></i>
+                                </button>
+                            </div>
+                            <div class="card-body">
+                                <div class="empty-state" style="padding: 32px 14px;">
+                                    <div class="empty-icon"><i class="fa-regular fa-folder-open"></i></div>
+                                    <h4>Belum Ada Berita</h4>
+                                    <p>Data berita dari tabel <code>news</code> belum tersedia.</p>
+                                    <button class="btn btn-primary btn-sm" onclick="bukaFormBerita()">
+                                        <i class="fa-solid fa-plus"></i> Tulis Berita
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Card Header Merah: Komentar Terbaru -->
+                        <div class="card">
+                            <div class="card-header-red">
+                                <div class="title">
+                                    <i class="fa-regular fa-comments"></i>
+                                    <span>Komentar Terbaru</span>
+                                </div>
+                                <button class="link-white" onclick="navigateTo('page-komentar')">
+                                    Lihat Semua <i class="fa-solid fa-arrow-right"></i>
+                                </button>
+                            </div>
+                            <div class="card-body">
+                                <div class="empty-state" style="padding: 32px 14px;">
+                                    <div class="empty-icon"><i class="fa-regular fa-comment-dots"></i></div>
+                                    <h4>Belum Ada Komentar</h4>
+                                    <p>Komentar pengunjung yang menunggu moderasi akan tampil di panel ini.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Card Header Merah: Aksi Cepat -->
+                        <div class="card">
+                            <div class="card-header-red">
+                                <div class="title">
+                                    <i class="fa-solid fa-bolt"></i>
+                                    <span>Aksi Cepat</span>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <div class="quick-actions-grid">
+                                    <button class="qa-btn red" onclick="bukaFormBerita()">
+                                        <div class="qa-icon"><i class="fa-solid fa-file-circle-plus"></i></div>
+                                        <span>Tambah Berita</span>
+                                    </button>
+                                    <button class="qa-btn amber" onclick="navigateTo('page-kategori')">
+                                        <div class="qa-icon"><i class="fa-solid fa-folder-plus"></i></div>
+                                        <span>Kelola Kategori</span>
+                                    </button>
+                                    <button class="qa-btn blue" onclick="navigateTo('page-komentar')">
+                                        <div class="qa-icon"><i class="fa-solid fa-comments"></i></div>
+                                        <span>Lihat Komentar</span>
+                                    </button>
+                                    <button class="qa-btn green" onclick="navigateTo('page-galeri')">
+                                        <div class="qa-icon"><i class="fa-solid fa-cloud-arrow-up"></i></div>
+                                        <span>Upload Foto</span>
+                                    </button>
+                                    <button class="qa-btn purple" onclick="navigateTo('page-jadwal')">
+                                        <div class="qa-icon"><i class="fa-solid fa-calendar-check"></i></div>
+                                        <span>Jadwal Publikasi</span>
+                                    </button>
+                                    <button class="qa-btn cyan" onclick="navigateTo('page-backup')">
+                                        <div class="qa-icon"><i class="fa-solid fa-server"></i></div>
+                                        <span>Backup Database</span>
+                                    </button>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </section>
@@ -262,12 +453,12 @@
             <!-- FOOTER MARUN GELAP -->
             <footer class="admin-footer">
                 <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
-                <div class="footer-links">
-                    <a href="tentang.html">Tentang</a>
-                    <a href="bantuan.html">Bantuan</a>
-                    <a href="keamanan.html">Keamanan</a>
-                    <a href="kontak.html">Kontak</a>
-                </div>
+<div class="footer-links">
+    <a href="tentang.php">Tentang</a>
+    <a href="bantuan.php">Bantuan</a>
+    <a href="keamanan.php">Keamanan</a>
+    <a href="kontak.php">Kontak</a>
+</div>
             </footer>
         </div>
     </div>
@@ -362,28 +553,24 @@
          ========================================== -->
     <script>
         const PAGE_ROUTES = {
-            'page-dashboard': 'index.html',
-            'page-berita': 'berita.html',
-            'page-form-berita': 'form-berita.html',
-            'page-kategori': 'kategori.html',
-            'page-komentar': 'komentar.html',
-            'page-galeri': 'galeri.html',
-            'page-pengumuman': 'pengumuman.html',
-            'page-jadwal': 'jadwal.html',
-            'page-akun': 'akun.html',
-            'page-riwayat': 'riwayat.html',
-            'page-backup': 'backup.html',
-            'page-pengaturan': 'pengaturan.html',
-            'page-password': 'password.html',
-            'page-tentang': 'tentang.html',
-            'page-bantuan': 'bantuan.html',
-            'page-keamanan': 'keamanan.html',
-            'page-kontak': 'kontak.html'
+            'page-dashboard': 'index.php',
+            'page-berita': 'berita.php',
+            'page-form-berita': 'form-berita.php',
+            'page-kategori': 'kategori.php',
+            'page-komentar': 'komentar.php',
+            'page-galeri': 'galeri.php',
+            'page-pengumuman': 'pengumuman.php',
+            'page-jadwal': 'jadwal.php',
+            'page-akun': 'akun.php',
+            'page-riwayat': 'riwayat.php',
+            'page-backup': 'backup.php',
+            'page-pengaturan': 'pengaturan.php',
+            'page-password': 'password.php'
         };
 
-        // 1. Live Tanggal & Waktu WIB pada Header Dashboard
-        function updateClockWIB() {
-            const now = new Date();
+        // 1. Live Tanggal & Waktu WITA pada Header Dashboard
+        function updateClockWITA() {
+            const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Makassar' }));
             const hariList = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
             const bulanList = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
             
@@ -396,11 +583,11 @@
 
             const el = document.getElementById('live-clock-text');
             if (el) {
-                el.textContent = `${hari}, ${tgl} ${bulan} ${tahun} • ${jam}:${menit} WIB`;
+                el.textContent = `${hari}, ${tgl} ${bulan} ${tahun} • ${jam}:${menit} WITA`;
             }
         }
-        updateClockWIB();
-        setInterval(updateClockWIB, 30000);
+        updateClockWITA();
+        setInterval(updateClockWITA, 30000);
 
         // 2. Navigasi Multi-Halaman
         function navigateTo(pageId, triggerEl) {
@@ -478,7 +665,7 @@
         }
 
         function masukDashboardLangsung() {
-            window.location.href = 'index.html';
+            window.location.href = 'index.php';
         }
 
         function bukaModalLogout() {
@@ -486,14 +673,14 @@
             if (modal) modal.classList.add('show');
         }
 
-        function prosesLogout() {
-            tutupModal('modal-logout');
-            window.location.href = 'login.html';
-        }
+function prosesLogout() {
+    tutupModal('modal-logout');
+    window.location.href = 'logout.php';
+}
 
         // 7. Buka Form Berita & Auto-Slug
         function bukaFormBerita() {
-            window.location.href = 'form-berita.html';
+            window.location.href = 'form-berita.php';
         }
 
         const judulBeritaInput = document.getElementById('judul_berita');
@@ -698,7 +885,7 @@
             e.preventDefault();
             const q = document.getElementById('global-search-input').value.trim();
             if (!q) return;
-            window.location.href = 'berita.html';
+            window.location.href = 'berita.php';
         }
 
         function showToast(message, type = 'info') {
@@ -711,7 +898,7 @@
             if (type === 'success') icon = 'fa-circle-check';
             if (type === 'error') icon = 'fa-circle-exclamation';
 
-            toast.innerHTML = `<i class="fa-solid ${icon}"></i><span>${message}</span>`;
+            toast.innerphp = `<i class="fa-solid ${icon}"></i><span>${message}</span>`;
             container.appendChild(toast);
 
             setTimeout(() => {
@@ -723,4 +910,4 @@
         }
     </script>
 </body>
-</html>
+</php>

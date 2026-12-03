@@ -1,3 +1,7 @@
+<?php
+require "includes/auth.php";   // pinjam penjaga pintu (sekaligus menyalakan session)
+wajib_login();                 // belum punya gelang? langsung diusir ke login.php
+?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -92,11 +96,11 @@
                     </div>
                 </div>
 
-                <button class="nav-item active" data-target="page-riwayat" onclick="navigateTo('page-riwayat', this)">
+                <button class="nav-item" data-target="page-riwayat" onclick="navigateTo('page-riwayat', this)">
                     <span class="nav-left"><i class="fa-solid fa-clock-rotate-left"></i> Riwayat Aktivitas</span>
                 </button>
 
-                <button class="nav-item" data-target="page-backup" onclick="navigateTo('page-backup', this)">
+                <button class="nav-item active" data-target="page-backup" onclick="navigateTo('page-backup', this)">
                     <span class="nav-left"><i class="fa-solid fa-database"></i> Backup Database</span>
                 </button>
 
@@ -209,23 +213,25 @@
             <main class="content-body">
 
                 <!-- ==========================================
-                     VIEW 10: RIWAYAT AKTIVITAS
+                     VIEW 11: BACKUP DATABASE
                      ========================================== -->
-                <section id="page-riwayat" class="page-section active">
+                <section id="page-backup" class="page-section active">
                     <div class="page-header-row">
                         <div class="page-title-box">
-                            <h2>Riwayat Aktivitas Admin</h2>
-                            <p>Log aktivitas login, penambahan, perubahan, dan penghapusan data.</p>
+                            <h2>Backup Database</h2>
+                            <p>Unduh salinan struktur dan data MySQL (<code>.sql</code>) untuk keamanan data pondok.</p>
                         </div>
                     </div>
 
                     <div class="card">
-                        <div class="card-body">
-                            <div class="empty-state">
-                                <div class="empty-icon"><i class="fa-solid fa-clock-rotate-left"></i></div>
-                                <h4>Belum Ada Catatan Aktivitas</h4>
-                                <p>Log audit sistem akan tercatat secara otomatis setelah modul Backend aktif.</p>
+                        <div class="card-body" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
+                            <div>
+                                <h3 style="font-size: 16px; margin-bottom: 4px;">Ekspor Database TanwirNews (.SQL)</h3>
+                                <p style="font-size: 13px; color: var(--text-muted);">Mencadangkan tabel <code>users</code>, <code>categories</code>, dan <code>news</code>.</p>
                             </div>
+                            <button class="btn btn-primary" onclick="showToast('Endpoint siap: Hubungkan ke script export_db.php pada Backend.', 'info')">
+                                <i class="fa-solid fa-download"></i> Unduh Backup SQL
+                            </button>
                         </div>
                     </div>
                 </section>
@@ -235,12 +241,12 @@
             <!-- FOOTER MARUN GELAP -->
             <footer class="admin-footer">
                 <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
-                <div class="footer-links">
-                    <a href="javascript:void(0)" onclick="showToast('Portal Berita & Informasi Pondok - Proyek UAS XII PPLG', 'info')">Tentang</a>
-                    <a href="javascript:void(0)" onclick="showToast('Panduan penggunaan dashboard tersedia di Dokumentasi Teknis.', 'info')">Bantuan</a>
-                    <a href="javascript:void(0)" onclick="showToast('Dilindungi autentikasi session & validasi input.', 'info')">Keamanan</a>
-                    <a href="javascript:void(0)" onclick="showToast('Hubungi Tim Pengembang XII PPLG.', 'info')">Kontak</a>
-                </div>
+<div class="footer-links">
+    <a href="tentang.php">Tentang</a>
+    <a href="bantuan.php">Bantuan</a>
+    <a href="keamanan.php">Keamanan</a>
+    <a href="kontak.php">Kontak</a>
+</div>
             </footer>
         </div>
     </div>
@@ -335,24 +341,24 @@
          ========================================== -->
     <script>
         const PAGE_ROUTES = {
-            'page-dashboard': 'index.html',
-            'page-berita': 'berita.html',
-            'page-form-berita': 'form-berita.html',
-            'page-kategori': 'kategori.html',
-            'page-komentar': 'komentar.html',
-            'page-galeri': 'galeri.html',
-            'page-pengumuman': 'pengumuman.html',
-            'page-jadwal': 'jadwal.html',
-            'page-akun': 'akun.html',
-            'page-riwayat': 'riwayat.html',
-            'page-backup': 'backup.html',
-            'page-pengaturan': 'pengaturan.html',
-            'page-password': 'password.html'
+            'page-dashboard': 'index.php',
+            'page-berita': 'berita.php',
+            'page-form-berita': 'form-berita.php',
+            'page-kategori': 'kategori.php',
+            'page-komentar': 'komentar.php',
+            'page-galeri': 'galeri.php',
+            'page-pengumuman': 'pengumuman.php',
+            'page-jadwal': 'jadwal.php',
+            'page-akun': 'akun.php',
+            'page-riwayat': 'riwayat.php',
+            'page-backup': 'backup.php',
+            'page-pengaturan': 'pengaturan.php',
+            'page-password': 'password.php'
         };
 
-        // 1. Live Tanggal & Waktu WIB pada Header Dashboard
-        function updateClockWIB() {
-            const now = new Date();
+        // 1. Live Tanggal & Waktu WITA pada Header Dashboard
+        function updateClockWITA() {
+            const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Makassar' }));
             const hariList = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
             const bulanList = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
             
@@ -365,11 +371,11 @@
 
             const el = document.getElementById('live-clock-text');
             if (el) {
-                el.textContent = `${hari}, ${tgl} ${bulan} ${tahun} • ${jam}:${menit} WIB`;
+                el.textContent = `${hari}, ${tgl} ${bulan} ${tahun} • ${jam}:${menit} WITA`;
             }
         }
-        updateClockWIB();
-        setInterval(updateClockWIB, 30000);
+        updateClockWITA();
+        setInterval(updateClockWITA, 30000);
 
         // 2. Navigasi Multi-Halaman
         function navigateTo(pageId, triggerEl) {
@@ -447,7 +453,7 @@
         }
 
         function masukDashboardLangsung() {
-            window.location.href = 'index.html';
+            window.location.href = 'index.php';
         }
 
         function bukaModalLogout() {
@@ -457,12 +463,12 @@
 
         function prosesLogout() {
             tutupModal('modal-logout');
-            window.location.href = 'login.html';
+            window.location.href = 'login.php';
         }
 
         // 7. Buka Form Berita & Auto-Slug
         function bukaFormBerita() {
-            window.location.href = 'form-berita.html';
+            window.location.href = 'form-berita.php';
         }
 
         const judulBeritaInput = document.getElementById('judul_berita');
@@ -667,7 +673,7 @@
             e.preventDefault();
             const q = document.getElementById('global-search-input').value.trim();
             if (!q) return;
-            window.location.href = 'berita.html';
+            window.location.href = 'berita.php';
         }
 
         function showToast(message, type = 'info') {

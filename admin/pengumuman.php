@@ -1,3 +1,7 @@
+<?php
+require "includes/auth.php";   // pinjam penjaga pintu (sekaligus menyalakan session)
+wajib_login();                 // belum punya gelang? langsung diusir ke login.php
+?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -41,12 +45,12 @@
 
                 <!-- Kelola Berita + Submenu -->
                 <div>
-                    <button class="nav-item" id="btn-menu-berita" class="nav-item active open" onclick="toggleSubmenu('submenu-berita', this)">
+                    <button class="nav-item" id="btn-menu-berita" onclick="toggleSubmenu('submenu-berita', this)">
                         <span class="nav-left"><i class="fa-solid fa-newspaper"></i> Kelola Berita</span>
                         <i class="fa-solid fa-chevron-down chevron"></i>
                     </button>
-                    <div id="submenu-berita" class="submenu open">
-                        <button class="submenu-item active" data-target="page-berita" onclick="navigateTo('page-berita', this)">
+                    <div id="submenu-berita" class="submenu">
+                        <button class="submenu-item" data-target="page-berita" onclick="navigateTo('page-berita', this)">
                             <i class="fa-solid fa-circle-dot"></i> Daftar Berita
                         </button>
                         <button class="submenu-item" data-target="page-form-berita" onclick="bukaFormBerita()">
@@ -68,7 +72,7 @@
                     <span class="nav-left"><i class="fa-solid fa-images"></i> Galeri Foto</span>
                 </button>
 
-                <button class="nav-item" data-target="page-pengumuman" onclick="navigateTo('page-pengumuman', this)">
+                <button class="nav-item active" data-target="page-pengumuman" onclick="navigateTo('page-pengumuman', this)">
                     <span class="nav-left"><i class="fa-solid fa-bullhorn"></i> Pengumuman</span>
                 </button>
 
@@ -209,74 +213,25 @@
             <main class="content-body">
 
                 <!-- ==========================================
-                     VIEW 2: KELOLA BERITA (TABEL KOSONG / EMPTY STATE)
+                     VIEW 7: PENGUMUMAN
                      ========================================== -->
-                <section id="page-berita" class="page-section active">
+                <section id="page-pengumuman" class="page-section active">
                     <div class="page-header-row">
                         <div class="page-title-box">
-                            <h2>Kelola Berita</h2>
-                            <p>Daftar seluruh artikel berita, kajian, pengumuman, dan kegiatan pondok.</p>
+                            <h2>Pengumuman Pondok</h2>
+                            <p>Kelola informasi pengumuman penting dan edaran resmi pondok.</p>
                         </div>
                         <button class="btn btn-primary" onclick="bukaFormBerita()">
-                            <i class="fa-solid fa-plus"></i> Tambah Berita Baru
+                            <i class="fa-solid fa-bullhorn"></i> Buat Pengumuman
                         </button>
                     </div>
 
                     <div class="card">
-                        <div class="table-toolbar">
-                            <div class="filter-pills">
-                                <button class="filter-pill active" onclick="filterStatusTab(this, 'Semua')">Semua (0)</button>
-                                <button class="filter-pill" onclick="filterStatusTab(this, 'Dipublikasikan')">Dipublikasikan (0)</button>
-                                <button class="filter-pill" onclick="filterStatusTab(this, 'Draft')">Draft (0)</button>
-                                <button class="filter-pill" onclick="filterStatusTab(this, 'Terjadwal')">Terjadwal (0)</button>
-                            </div>
-
-                            <div class="toolbar-controls">
-                                <select class="select-control" aria-label="Filter Kategori">
-                                    <option value="">-- Semua Kategori --</option>
-                                    <!-- Backend: Loop <option value="<?= $cat['id'] ?>"> dari tabel categories -->
-                                </select>
-                                <input type="text" class="input-control" placeholder="Cari judul berita...">
-                            </div>
-                        </div>
-
-                        <div class="table-responsive">
-                            <table>
-                                <thead>
-                                    <tr>
-                                        <th style="width: 50px;">No</th>
-                                        <th style="width: 90px;">Thumbnail</th>
-                                        <th>Judul Berita</th>
-                                        <th>Kategori</th>
-                                        <th>Status</th>
-                                        <th>Tanggal</th>
-                                        <th style="width: 140px; text-align: center;">Aksi</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="tbody-berita">
-                                    <!-- Template Struktur Baris & Empty State Siap Backend -->
-                                    <tr>
-                                        <td colspan="7">
-                                            <div class="empty-state">
-                                                <div class="empty-icon"><i class="fa-regular fa-newspaper"></i></div>
-                                                <h4>Belum Ada Data Berita</h4>
-                                                <p>Tabel <code>news</code> masih kosong. Klik tombol di bawah untuk membuat berita pertama atau hubungkan dengan query PHP <code>SELECT * FROM news</code>.</p>
-                                                <button class="btn btn-primary" onclick="bukaFormBerita()">
-                                                    <i class="fa-solid fa-plus"></i> Tambah Berita Baru
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-
-                        <div class="pagination-bar">
-                            <span>Menampilkan 0 dari 0 data berita</span>
-                            <div class="page-btns">
-                                <button class="page-btn" disabled>&laquo; Sebelumnya</button>
-                                <button class="page-btn active">1</button>
-                                <button class="page-btn" disabled>Berikutnya &raquo;</button>
+                        <div class="card-body">
+                            <div class="empty-state">
+                                <div class="empty-icon"><i class="fa-solid fa-bullhorn"></i></div>
+                                <h4>Belum Ada Pengumuman Aktif</h4>
+                                <p>Gunakan form berita dengan kategori <strong>Pengumuman</strong> untuk menerbitkan informasi resmi.</p>
                             </div>
                         </div>
                     </div>
@@ -287,12 +242,12 @@
             <!-- FOOTER MARUN GELAP -->
             <footer class="admin-footer">
                 <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
-                <div class="footer-links">
-                    <a href="tentang.html">Tentang</a>
-                    <a href="bantuan.html">Bantuan</a>
-                    <a href="keamanan.html">Keamanan</a>
-                    <a href="kontak.html">Kontak</a>
-                </div>
+<div class="footer-links">
+    <a href="tentang.php">Tentang</a>
+    <a href="bantuan.php">Bantuan</a>
+    <a href="keamanan.php">Keamanan</a>
+    <a href="kontak.php">Kontak</a>
+</div>
             </footer>
         </div>
     </div>
@@ -387,28 +342,24 @@
          ========================================== -->
     <script>
         const PAGE_ROUTES = {
-            'page-dashboard': 'index.html',
-            'page-berita': 'berita.html',
-            'page-form-berita': 'form-berita.html',
-            'page-kategori': 'kategori.html',
-            'page-komentar': 'komentar.html',
-            'page-galeri': 'galeri.html',
-            'page-pengumuman': 'pengumuman.html',
-            'page-jadwal': 'jadwal.html',
-            'page-akun': 'akun.html',
-            'page-riwayat': 'riwayat.html',
-            'page-backup': 'backup.html',
-            'page-pengaturan': 'pengaturan.html',
-            'page-password': 'password.html',
-            'page-tentang': 'tentang.html',
-            'page-bantuan': 'bantuan.html',
-            'page-keamanan': 'keamanan.html',
-            'page-kontak': 'kontak.html'
+            'page-dashboard': 'index.php',
+            'page-berita': 'berita.php',
+            'page-form-berita': 'form-berita.php',
+            'page-kategori': 'kategori.php',
+            'page-komentar': 'komentar.php',
+            'page-galeri': 'galeri.php',
+            'page-pengumuman': 'pengumuman.php',
+            'page-jadwal': 'jadwal.php',
+            'page-akun': 'akun.php',
+            'page-riwayat': 'riwayat.php',
+            'page-backup': 'backup.php',
+            'page-pengaturan': 'pengaturan.php',
+            'page-password': 'password.php'
         };
 
-        // 1. Live Tanggal & Waktu WIB pada Header Dashboard
-        function updateClockWIB() {
-            const now = new Date();
+        // 1. Live Tanggal & Waktu WITA pada Header Dashboard
+        function updateClockWITA() {
+            const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Makassar' }));
             const hariList = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
             const bulanList = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
             
@@ -421,11 +372,11 @@
 
             const el = document.getElementById('live-clock-text');
             if (el) {
-                el.textContent = `${hari}, ${tgl} ${bulan} ${tahun} • ${jam}:${menit} WIB`;
+                el.textContent = `${hari}, ${tgl} ${bulan} ${tahun} • ${jam}:${menit} WITA`;
             }
         }
-        updateClockWIB();
-        setInterval(updateClockWIB, 30000);
+        updateClockWITA();
+        setInterval(updateClockWITA, 30000);
 
         // 2. Navigasi Multi-Halaman
         function navigateTo(pageId, triggerEl) {
@@ -503,7 +454,7 @@
         }
 
         function masukDashboardLangsung() {
-            window.location.href = 'index.html';
+            window.location.href = 'index.php';
         }
 
         function bukaModalLogout() {
@@ -513,12 +464,12 @@
 
         function prosesLogout() {
             tutupModal('modal-logout');
-            window.location.href = 'login.html';
+            window.location.href = 'login.php';
         }
 
         // 7. Buka Form Berita & Auto-Slug
         function bukaFormBerita() {
-            window.location.href = 'form-berita.html';
+            window.location.href = 'form-berita.php';
         }
 
         const judulBeritaInput = document.getElementById('judul_berita');
@@ -723,7 +674,7 @@
             e.preventDefault();
             const q = document.getElementById('global-search-input').value.trim();
             if (!q) return;
-            window.location.href = 'berita.html';
+            window.location.href = 'berita.php';
         }
 
         function showToast(message, type = 'info') {

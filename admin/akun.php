@@ -1,9 +1,28 @@
+<?php
+require "includes/config.php";   // pinjam kunci database ($koneksi)
+require "includes/auth.php";     // pinjam penjaga pintu
+wajib_admin();                   // khusus admin: belum login diusir ke login.php
+
+// --- Ambil semua akun dari tabel users (PREPARED STATEMENT) ---
+// Kita TIDAK mengambil kolom password, karena tidak perlu ditampilkan
+$sql  = "SELECT id, nama_lengkap, username, role, status FROM users ORDER BY id ASC";
+$stmt = mysqli_prepare($koneksi, $sql);   // siapkan "resep"
+mysqli_stmt_execute($stmt);               // jalankan
+$hasil = mysqli_stmt_get_result($stmt);   // ambil hasilnya
+
+// --- Kumpulkan setiap akun ke dalam "keranjang" $daftar_akun ---
+$daftar_akun = array();                   // keranjang kosong
+while ($baris = mysqli_fetch_assoc($hasil)) {
+    $daftar_akun[] = $baris;              // masukkan satu akun ke keranjang
+}
+mysqli_stmt_close($stmt);                 // tutup "resep"
+?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tentang TanwirNews - Admin Dashboard</title>
+    <title>Admin Dashboard - TanwirNews</title>
     <!-- Google Fonts: Plus Jakarta Sans & Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -78,12 +97,12 @@
 
                 <!-- Manajemen Akun + Submenu -->
                 <div>
-                    <button class="nav-item" onclick="toggleSubmenu('submenu-akun', this)">
+                    <button class="nav-item active open" onclick="toggleSubmenu('submenu-akun', this)">
                         <span class="nav-left"><i class="fa-solid fa-user-gear"></i> Manajemen Akun</span>
                         <i class="fa-solid fa-chevron-down chevron"></i>
                     </button>
-                    <div id="submenu-akun" class="submenu">
-                        <button class="submenu-item" data-target="page-akun" onclick="navigateTo('page-akun', this)">
+                    <div id="submenu-akun" class="submenu open">
+                        <button class="submenu-item active" data-target="page-akun" onclick="navigateTo('page-akun', this)">
                             <i class="fa-solid fa-circle-dot"></i> Daftar Admin
                         </button>
                         <button class="submenu-item" onclick="bukaModalAdmin()">
@@ -209,92 +228,82 @@
             <main class="content-body">
 
                 <!-- ==========================================
-                     HALAMAN TENTANG PORTAL
+                     VIEW 9: MANAJEMEN AKUN ADMIN
                      ========================================== -->
-                <section id="page-tentang" class="page-section active">
+                <section id="page-akun" class="page-section active">
                     <div class="page-header-row">
                         <div class="page-title-box">
-                            <h2>Tentang TanwirNews</h2>
-                            <p>Profil sistem portal berita, informasi, dan inspirasi resmi lingkungan pondok pesantren.</p>
+                            <h2>Manajemen Akun Admin</h2>
+                            <p>Kelola pengguna pengelola dashboard (entitas tabel <code>users</code>).</p>
                         </div>
-                        <button class="btn btn-outline" onclick="navigateTo('page-dashboard')">
-                            <i class="fa-solid fa-arrow-left"></i> Kembali ke Dashboard
+                        <button class="btn btn-primary" onclick="bukaModalAdmin()">
+                            <i class="fa-solid fa-user-plus"></i> Tambah Admin Baru
                         </button>
                     </div>
 
-                    <div class="mid-grid">
-                        <div class="card">
-                            <div class="card-header">
-                                <div class="card-title">
-                                    <i class="fa-solid fa-circle-info"></i>
-                                    <span>Gambaran Umum Sistem</span>
-                                </div>
-                            </div>
-                            <div class="card-body" style="font-size: 14px; line-height: 1.7; color: #334155;">
-                                <p style="margin-bottom: 12px;">
-                                    <strong>TanwirNews</strong> adalah sistem manajemen konten (CMS) dan portal informasi digital yang dirancang khusus untuk mempublikasikan berita kegiatan, jadwal kajian, pengumuman resmi, serta dokumentasi galeri di lingkungan pondok pesantren.
-                                </p>
-                                <p style="margin-bottom: 14px;">
-                                    Dashboard Admin ini memudahkan pengelola redaksi dalam menyusun artikel, mengelompokkan kategori berita, menjadwalkan waktu tayang otomatis, hingga memoderasi komentar pengunjung sebelum tampil ke publik.
-                                </p>
-                                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 16px;">
-                                    <div style="padding: 14px; border: 1px solid var(--border-color); border-radius: 10px; background: #F8FAFC;">
-                                        <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 4px;">Versi Aplikasi</div>
-                                        <div style="font-weight: 700; color: var(--text-dark);">v1.0.0 (Rilis 2026)</div>
-                                    </div>
-                                    <div style="padding: 14px; border: 1px solid var(--border-color); border-radius: 10px; background: #F8FAFC;">
-                                        <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 4px;">Pengembang</div>
-                                        <div style="font-weight: 700; color: var(--text-dark);">Tim XII PPLG</div>
-                                    </div>
-                                    <div style="padding: 14px; border: 1px solid var(--border-color); border-radius: 10px; background: #F8FAFC;">
-                                        <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 4px;">Arsitektur</div>
-                                        <div style="font-weight: 700; color: var(--text-dark);">PHP Native &amp; MySQL</div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="card">
-                            <div class="card-header-red">
-                                <div class="title">
-                                    <i class="fa-solid fa-layer-group"></i>
-                                    <span>Fitur Utama Redaksi</span>
-                                </div>
-                            </div>
-                            <div class="card-body" style="font-size: 13.5px; color: #334155;">
-                                <ul style="list-style: none; display: flex; flex-direction: column; gap: 12px;">
-                                    <li style="display: flex; gap: 10px; align-items: flex-start;">
-                                        <i class="fa-solid fa-circle-check" style="color: var(--primary-red); margin-top: 3px;"></i>
-                                        <span><strong>Manajemen Artikel &amp; Draft:</strong> Menyimpan tulisan sementara maupun menjadwalkan publikasi otomatis.</span>
-                                    </li>
-                                    <li style="display: flex; gap: 10px; align-items: flex-start;">
-                                        <i class="fa-solid fa-circle-check" style="color: var(--primary-red); margin-top: 3px;"></i>
-                                        <span><strong>Kategorisasi Terstruktur:</strong> Memisahkan berita kajian, pengumuman santri, dan prestasi.</span>
-                                    </li>
-                                    <li style="display: flex; gap: 10px; align-items: flex-start;">
-                                        <i class="fa-solid fa-circle-check" style="color: var(--primary-red); margin-top: 3px;"></i>
-                                        <span><strong>Moderasi Komentar:</strong> Menyaring tanggapan pembaca agar tetap santun dan relevan.</span>
-                                    </li>
-                                    <li style="display: flex; gap: 10px; align-items: flex-start;">
-                                        <i class="fa-solid fa-circle-check" style="color: var(--primary-red); margin-top: 3px;"></i>
-                                        <span><strong>Cadangan Database:</strong> Ekspor berkala file SQL untuk menjaga integritas data portal.</span>
-                                    </li>
-                                </ul>
-                            </div>
+                    <div class="card">
+                        <div class="table-responsive">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th style="width: 50px;">No</th>
+                                        <th>Nama Lengkap</th>
+                                        <th>Username</th>
+                                        <th>Role / Hak Akses</th>
+                                        <th>Status</th>
+                                        <th style="width: 120px; text-align: center;">Aksi</th>
+                                    </tr>
+                                </thead>
+<tbody>
+<?php if (count($daftar_akun) === 0) { ?>
+    <!-- Kalau belum ada akun sama sekali -->
+    <tr>
+        <td colspan="6">
+            <div class="empty-state">
+                <div class="empty-icon"><i class="fa-solid fa-users-gear"></i></div>
+                <h4>Belum Ada Akun</h4>
+                <p>Klik "Tambah Admin Baru" untuk membuat akun pertama.</p>
+            </div>
+        </td>
+    </tr>
+<?php } else { ?>
+    <?php $nomor = 1; ?>
+    <?php foreach ($daftar_akun as $akun) { ?>
+    <!-- Satu baris tabel untuk satu akun -->
+    <tr>
+        <td><?php echo $nomor; ?></td>
+        <td><?php echo htmlspecialchars($akun['nama_lengkap']); ?></td>
+        <td><?php echo htmlspecialchars($akun['username']); ?></td>
+        <td><?php echo htmlspecialchars($akun['role']); ?></td>
+        <td>
+            <?php if ($akun['status'] === 'aktif') { ?>
+                <span class="badge badge-published">Aktif</span>
+            <?php } else { ?>
+                <span class="badge badge-draft">Nonaktif</span>
+            <?php } ?>
+        </td>
+        <td style="text-align: center;">-</td>
+    </tr>
+    <?php $nomor++; ?>
+    <?php } ?>
+<?php } ?>
+</tbody>
+                            </table>
                         </div>
                     </div>
                 </section>
-</main>
+
+            </main>
 
             <!-- FOOTER MARUN GELAP -->
             <footer class="admin-footer">
                 <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
-                <div class="footer-links">
-                    <a href="tentang.html">Tentang</a>
-                    <a href="bantuan.html">Bantuan</a>
-                    <a href="keamanan.html">Keamanan</a>
-                    <a href="kontak.html">Kontak</a>
-                </div>
+<div class="footer-links">
+    <a href="tentang.php">Tentang</a>
+    <a href="bantuan.php">Bantuan</a>
+    <a href="keamanan.php">Keamanan</a>
+    <a href="kontak.php">Kontak</a>
+</div>
             </footer>
         </div>
     </div>
@@ -358,7 +367,8 @@
                 <h3>Tambah Akun Admin</h3>
                 <button class="modal-close" onclick="tutupModal('modal-admin')">&times;</button>
             </div>
-            <form action="proses_admin.php" method="POST" onsubmit="event.preventDefault(); tutupModal('modal-admin'); showToast('Form siap dikirim ke Backend (tabel users).', 'success');">
+            <form action="proses_admin.php" method="POST">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(buat_csrf_token()); ?>">
                 <div class="modal-body">
                     <div class="form-group">
                         <label class="form-label">Nama Lengkap <span class="req">*</span></label>
@@ -389,23 +399,19 @@
          ========================================== -->
     <script>
         const PAGE_ROUTES = {
-            'page-dashboard': 'index.html',
-            'page-berita': 'berita.html',
-            'page-form-berita': 'form-berita.html',
-            'page-kategori': 'kategori.html',
-            'page-komentar': 'komentar.html',
-            'page-galeri': 'galeri.html',
-            'page-pengumuman': 'pengumuman.html',
-            'page-jadwal': 'jadwal.html',
-            'page-akun': 'akun.html',
-            'page-riwayat': 'riwayat.html',
-            'page-backup': 'backup.html',
-            'page-pengaturan': 'pengaturan.html',
-            'page-password': 'password.html',
-            'page-tentang': 'tentang.html',
-            'page-bantuan': 'bantuan.html',
-            'page-keamanan': 'keamanan.html',
-            'page-kontak': 'kontak.html'
+            'page-dashboard': 'index.php',
+            'page-berita': 'berita.php',
+            'page-form-berita': 'form-berita.php',
+            'page-kategori': 'kategori.php',
+            'page-komentar': 'komentar.php',
+            'page-galeri': 'galeri.php',
+            'page-pengumuman': 'pengumuman.php',
+            'page-jadwal': 'jadwal.php',
+            'page-akun': 'akun.php',
+            'page-riwayat': 'riwayat.php',
+            'page-backup': 'backup.php',
+            'page-pengaturan': 'pengaturan.php',
+            'page-password': 'password.php'
         };
 
         // 1. Live Tanggal & Waktu WIB pada Header Dashboard
@@ -505,7 +511,7 @@
         }
 
         function masukDashboardLangsung() {
-            window.location.href = 'index.html';
+            window.location.href = 'index.php';
         }
 
         function bukaModalLogout() {
@@ -515,12 +521,12 @@
 
         function prosesLogout() {
             tutupModal('modal-logout');
-            window.location.href = 'login.html';
+            window.location.href = 'logout.php';
         }
 
         // 7. Buka Form Berita & Auto-Slug
         function bukaFormBerita() {
-            window.location.href = 'form-berita.html';
+            window.location.href = 'form-berita.php';
         }
 
         const judulBeritaInput = document.getElementById('judul_berita');
@@ -725,7 +731,7 @@
             e.preventDefault();
             const q = document.getElementById('global-search-input').value.trim();
             if (!q) return;
-            window.location.href = 'berita.html';
+            window.location.href = 'berita.php';
         }
 
         function showToast(message, type = 'info') {

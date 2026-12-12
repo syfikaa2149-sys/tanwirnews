@@ -46,7 +46,6 @@ mysqli_stmt_execute($stmt);                        // 3) jalankan
 $hasil = mysqli_stmt_get_result($stmt);            // 4) ambil hasilnya
 $user  = mysqli_fetch_assoc($hasil);               // 5) jadikan array; kalau tidak ada = null
 mysqli_stmt_close($stmt);                          // tutup "resep"
-
 // --- 6. Cocokkan password ---
 // $user ada (username ditemukan & aktif) DAN password cocok dengan hash di database
 if ($user && password_verify($password, $user['password'])) {

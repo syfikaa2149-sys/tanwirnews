@@ -1,13 +1,93 @@
 <?php
 require "includes/auth.php";   // pinjam penjaga pintu (sekaligus menyalakan session)
 wajib_login();                 // belum punya gelang? langsung diusir ke login.php
+
+// ============================================================
+// BACKEND: Ekspor Database TanwirNews (.sql)
+// ============================================================
+require_once "includes/config.php";   // ambil $koneksi (mysqli)
+
+if (isset($_GET['download']) && $_GET['download'] === 'sql') {
+
+    // Ambil daftar semua tabel
+    $tables = [];
+    $result = mysqli_query($koneksi, "SHOW TABLES");
+    while ($row = mysqli_fetch_row($result)) {
+        $tables[] = $row[0];
+    }
+
+    // Header file SQL
+    $sqlScript  = "-- =====================================================\n";
+    $sqlScript .= "-- TanwirNews Database Backup\n";
+    $sqlScript .= "-- Generated : " . date('Y-m-d H:i:s') . " WITA\n";
+    $sqlScript .= "-- Database  : tanwirnews\n";
+    $sqlScript .= "-- =====================================================\n\n";
+    $sqlScript .= "SET NAMES utf8mb4;\n";
+    $sqlScript .= "SET FOREIGN_KEY_CHECKS = 0;\n";
+    $sqlScript .= "SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';\n\n";
+
+    foreach ($tables as $table) {
+        // 1. Struktur tabel
+        $createResult = mysqli_query($koneksi, "SHOW CREATE TABLE `$table`");
+        $createRow    = mysqli_fetch_row($createResult);
+        $sqlScript   .= "-- --------------------------------------------------------\n";
+        $sqlScript   .= "-- Struktur tabel `$table`\n";
+        $sqlScript   .= "-- --------------------------------------------------------\n\n";
+        $sqlScript   .= "DROP TABLE IF EXISTS `$table`;\n";
+        $sqlScript   .= $createRow[1] . ";\n\n";
+ 
+        // 2. Data tabel
+        $dataResult = mysqli_query($koneksi, "SELECT * FROM `$table`");
+        $numFields  = mysqli_num_fields($dataResult);
+        $numRows    = mysqli_num_rows($dataResult);
+
+        if ($numRows > 0) {
+            $sqlScript .= "-- Dumping data untuk tabel `$table`\n\n";
+
+            while ($row = mysqli_fetch_row($dataResult)) {
+                $sqlScript .= "INSERT INTO `$table` VALUES (";
+                for ($j = 0; $j < $numFields; $j++) {
+                    if ($row[$j] === null) {
+                        $sqlScript .= "NULL";
+                    } else {
+                        // Escape dengan benar agar aman
+                        $val = mysqli_real_escape_string($koneksi, $row[$j]);
+                        $sqlScript .= "'" . $val . "'";
+                    }
+                    if ($j < ($numFields - 1)) {
+                        $sqlScript .= ", ";
+                    }
+                }
+                $sqlScript .= ");\n";
+            }
+            $sqlScript .= "\n";
+        }
+    }
+
+    $sqlScript .= "SET FOREIGN_KEY_CHECKS = 1;\n";
+    $sqlScript .= "-- Selesai backup TanwirNews\n";
+
+    // Nama file unduhan
+    $filename = "backup_tanwirnews_" . date("Y-m-d_H-i-s") . ".sql";
+
+    // Kirim header unduhan
+    header("Content-Type: application/sql; charset=utf-8");
+    header("Content-Disposition: attachment; filename=\"$filename\"");
+    header("Content-Length: " . strlen($sqlScript));
+    header("Cache-Control: no-cache, must-revalidate");
+    header("Pragma: no-cache");
+    header("Expires: 0");
+
+    echo $sqlScript;
+    exit;   // penting: hentikan eksekusi agar HTML tidak ikut terkirim
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kontak Pengembang & Redaksi - TanwirNews</title>
+    <title>Admin Dashboard - TanwirNews</title>
     <!-- Google Fonts: Plus Jakarta Sans & Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -100,7 +180,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                     <span class="nav-left"><i class="fa-solid fa-clock-rotate-left"></i> Riwayat Aktivitas</span>
                 </button>
 
-                <button class="nav-item" data-target="page-backup" onclick="navigateTo('page-backup', this)">
+                <button class="nav-item active" data-target="page-backup" onclick="navigateTo('page-backup', this)">
                     <span class="nav-left"><i class="fa-solid fa-database"></i> Backup Database</span>
                 </button>
 
@@ -213,111 +293,43 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             <main class="content-body">
 
                 <!-- ==========================================
-                     HALAMAN KONTAK & DUKUNGAN TEKNIS
+                     VIEW 11: BACKUP DATABASE
                      ========================================== -->
-                <section id="page-kontak" class="page-section active">
+                <section id="page-backup" class="page-section active">
                     <div class="page-header-row">
                         <div class="page-title-box">
-                            <h2>Kontak Redaksi &amp; Dukungan Teknis</h2>
-                            <p>Hubungi tim redaksi portal pondok atau tim pengembang sistem jika mengalami kendala teknis.</p>
+                            <h2>Backup Database</h2>
+                            <p>Unduh salinan struktur dan data MySQL (<code>.sql</code>) untuk keamanan data pondok.</p>
                         </div>
-                        <button class="btn btn-outline" onclick="navigateTo('page-dashboard')">
-                            <i class="fa-solid fa-arrow-left"></i> Kembali ke Dashboard
-                        </button>
                     </div>
 
-                    <div class="two-col-crud">
-                        <!-- Informasi Kontak -->
-                        <div class="card">
-                            <div class="card-header-red">
-                                <div class="title">
-                                    <i class="fa-solid fa-address-book"></i>
-                                    <span>Informasi Kontak Resmi</span>
-                                </div>
+                    <div class="card">
+                        <div class="card-body" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px;">
+                            <div>
+                                <h3 style="font-size: 16px; margin-bottom: 4px;">Ekspor Database TanwirNews (.SQL)</h3>
+                                <p style="font-size: 13px; color: var(--text-muted);">
+                                    Mencadangkan seluruh tabel (users, categories, news, comments, gallery, activity_logs, dll.) dalam format <code>.sql</code> siap restore.
+                                </p>
                             </div>
-                            <div class="card-body" style="display: flex; flex-direction: column; gap: 16px; font-size: 13.5px; color: #334155;">
-                                <div style="display: flex; gap: 12px; align-items: flex-start;">
-                                    <div class="stat-icon" style="width: 38px; height: 38px; border-radius: 8px; background: #FEE2E2; color: var(--primary-red); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                                        <i class="fa-solid fa-mosque"></i>
-                                    </div>
-                                    <div>
-                                        <div style="font-weight: 700; color: var(--text-dark);">Sekretariat Redaksi TanwirNews</div>
-                                        <div style="color: var(--text-muted);">Kompleks Pondok Pesantren &amp; Pusat Informasi</div>
-                                    </div>
-                                </div>
-
-                                <div style="display: flex; gap: 12px; align-items: flex-start;">
-                                    <div class="stat-icon" style="width: 38px; height: 38px; border-radius: 8px; background: #DBEAFE; color: #2563EB; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                                        <i class="fa-solid fa-envelope"></i>
-                                    </div>
-                                    <div>
-                                        <div style="font-weight: 700; color: var(--text-dark);">Email Dukungan</div>
-                                        <div style="color: var(--text-muted);">tanwirsekolah2022@gmail.com</div>
-                                    </div>
-                                </div>
-
-                                <div style="display: flex; gap: 12px; align-items: flex-start;">
-                                    <div class="stat-icon" style="width: 38px; height: 38px; border-radius: 8px; background: #DCFCE7; color: #16A34A; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                                        <i class="fa-brands fa-whatsapp"></i>
-                                    </div>
-                                    <div>
-                                        <div style="font-weight: 700; color: var(--text-dark);">WhatsApp Tim Teknis (XII PPLG)</div>
-                                        <div style="color: var(--text-muted);">+62 813-5621-040 (Senin - Sabtu, 08.00 - 16.00 WITA)</div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Form Kirim Pesan / Laporan Kendala -->
-                        <div class="card">
-                            <div class="card-header">
-                                <div class="card-title">
-                                    <i class="fa-solid fa-paper-plane"></i>
-                                    <span>Kirim Pesan atau Laporan Kendala</span>
-                                </div>
-                            </div>
-                            <div class="card-body">
-                                <form id="form-kontak-bantuan" onsubmit="event.preventDefault(); showToast('Pesan berhasil dikirim ke Tim Pengembang TanwirNews.', 'success'); this.reset();">
-                                    <div class="form-group">
-                                        <label class="form-label" for="kontak_nama">Nama Pengirim <span class="req">*</span></label>
-                                        <input type="text" id="kontak_nama" class="form-control" placeholder="Nama lengkap admin / staf..." required>
-                                    </div>
-
-                                    <div class="form-group">
-                                        <label class="form-label" for="kontak_kategori">Topik Pesan <span class="req">*</span></label>
-                                        <select id="kontak_kategori" class="form-control" required>
-                                            <option value="teknis">Kendala Teknis Dashboard</option>
-                                            <option value="akun">Reset Akun &amp; Hak Akses</option>
-                                            <option value="redaksi">Koordinasi Publikasi Berita</option>
-                                            <option value="lainnya">Saran &amp; Masukan Fitur</option>
-                                        </select>
-                                    </div>
-
-                                    <div class="form-group">
-                                        <label class="form-label" for="kontak_pesan">Detail Pesan <span class="req">*</span></label>
-                                        <textarea id="kontak_pesan" class="form-control" style="min-height: 120px;" placeholder="Jelaskan kendala atau pertanyaan Anda secara rinci..." required></textarea>
-                                    </div>
-
-                                    <button type="submit" class="btn btn-primary">
-                                        <i class="fa-solid fa-paper-plane"></i> Kirim Pesan
-                                    </button>
-                                </form>
-                            </div>
+                            <a href="?download=sql" class="btn btn-primary">
+                                <i class="fa-solid fa-download"></i> Unduh Backup SQL
+                            </a>
                         </div>
                     </div>
                 </section>
-</main>
+
+            </main>
 
             <!-- FOOTER MARUN GELAP -->
-            <footer class="admin-footer">
-                <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
-                <div class="footer-links">
-                    <a href="tentang.php">Tentang</a>
-                    <a href="bantuan.php">Bantuan</a>
-                    <a href="keamanan.php">Keamanan</a>
-                    <a href="kontak.php">Kontak</a>
-                </div>
-            </footer>
+<footer class="admin-footer">
+    <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
+    <div class="footer-links">
+        <a href="tentang.php">Tentang</a>
+        <a href="bantuan.php">Bantuan</a>
+        <a href="keamanan.php">Keamanan</a>
+        <a href="kontak.php">Kontak</a>
+    </div>
+</footer>
         </div>
     </div>
 
@@ -359,7 +371,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             </div>
             <div class="modal-body">
                 <p style="font-size: 13.5px; color: var(--text-muted); line-height: 1.5;">
-                    Apakah Anda yakin ingin keluar dari sesi Dashboard Admin TanwirNews? Session aktif akan dihapus.
+                    Apakah Anda yakin ingin keluar dari ses dari sesi Dashboard Admin TanwirNews? Session aktif akan dihapus.
                 </p>
             </div>
             <div class="modal-footer">
@@ -406,7 +418,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
     <!-- TOAST CONTAINER -->
     <div id="toast-container" class="toast-container"></div>
 
-        <!-- ==========================================
+    <!-- ==========================================
          JAVASCRIPT INTERAKTIVITAS & VALIDASI FRONTEND 2
          ========================================== -->
     <script>
@@ -423,11 +435,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             'page-riwayat': 'riwayat.php',
             'page-backup': 'backup.php',
             'page-pengaturan': 'pengaturan.php',
-            'page-password': 'password.php',
-            'page-tentang': 'tentang.php',
-            'page-bantuan': 'bantuan.php',
-            'page-keamanan': 'keamanan.php',
-            'page-kontak': 'kontak.php'
+            'page-password': 'password.php'
         };
 
         // 1. Live Tanggal & Waktu WITA pada Header Dashboard
@@ -493,7 +501,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             }
         });
 
-        // 6. Alur Login & Logout (Simulasi Flowchart)
+        // 6. Alur Login & Logout
         const toggleLoginPassBtn = document.getElementById('toggle-login-pass');
         if (toggleLoginPassBtn) {
             toggleLoginPassBtn.addEventListener('click', function() {
@@ -576,7 +584,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             textarea.focus();
         }
 
-        // 9. Upload & Preview Gambar Berita (Validasi Tipe & Ukuran Maks 2MB)
+        // 9. Upload & Preview Gambar Berita
         let currentImageDataURL = '';
 
         function handleImageUpload(event) {

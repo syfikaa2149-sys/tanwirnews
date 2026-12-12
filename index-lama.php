@@ -1,13 +1,191 @@
 <?php
+// ============================================================
+// BACKEND (Backend 2): Dashboard Admin
+// Alur: cek login -> ambil data admin -> hitung statistik
+//       -> ambil berita/komentar terbaru -> tampilkan di HTML
+// Semua query di sini hanya MEMBACA data (SELECT).
+// ============================================================
+require "includes/config.php"; // membuka koneksi database -> variabel $koneksi
 require "includes/auth.php";   // pinjam penjaga pintu (sekaligus menyalakan session)
 wajib_login();                 // belum punya gelang? langsung diusir ke login.php
+
+// Pengaman teks sebelum dicetak ke HTML (cegah XSS).
+// function_exists: supaya tidak bentrok kalau fungsi h() dipindah ke file bersama nanti.
+if (!function_exists('h')) {
+    function h($teks) {
+        return htmlspecialchars((string) $teks, ENT_QUOTES, 'UTF-8');
+    }
+}
+
+// Status berita -> [class badge, label] (class badge sudah dibuat Frontend 2)
+function info_status($status) {
+    if ($status === 'published') return ['badge-published', 'Dipublikasikan'];
+    if ($status === 'scheduled') return ['badge-scheduled', 'Terjadwal'];
+    return ['badge-draft', 'Draft'];
+}
+
+// Status komentar -> [class badge, label]
+function info_status_komentar($status) {
+    if ($status === 'disetujui') return ['badge-published', 'Disetujui'];
+    if ($status === 'ditolak')   return ['badge-draft', 'Ditolak'];
+    return ['badge-scheduled', 'Menunggu'];
+}
+
+// ------------------------------------------------------------
+// 1. DATA ADMIN yang sedang login (untuk sapaan & profil di topbar)
+// ------------------------------------------------------------
+$uid  = (int) $_SESSION['user_id'];
+$stmt = mysqli_prepare($koneksi, "SELECT nama_lengkap, role FROM users WHERE id = ? AND status = 'aktif'");
+mysqli_stmt_bind_param($stmt, "i", $uid);
+mysqli_stmt_execute($stmt);
+$admin = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+mysqli_stmt_close($stmt);
+
+// Akun sudah dihapus / dinonaktifkan tapi session masih hidup -> usir keluar
+if (!$admin) {
+    session_unset();
+    session_destroy();
+    header("Location: login.php");
+    exit;
+}
+$nama_depan = explode(' ', trim($admin['nama_lengkap']))[0];
+$label_role = ucfirst($admin['role']);   // 'admin' -> 'Admin', 'editor' -> 'Editor'
+
+// ------------------------------------------------------------
+// 2. STATISTIK untuk 4 kartu
+//    COALESCE(..., 0) supaya hasilnya 0 (bukan NULL) saat tabel masih kosong
+// ------------------------------------------------------------
+$stat_berita = mysqli_fetch_assoc(mysqli_query($koneksi,
+    "SELECT COUNT(*)                                   AS total,
+            COALESCE(SUM(status = 'published'), 0)     AS terbit,
+            COALESCE(SUM(status = 'draft'), 0)         AS draft,
+            COALESCE(SUM(status = 'scheduled'), 0)     AS terjadwal,
+            COALESCE(SUM(views), 0)                    AS dibaca
+     FROM news"));
+
+$stat_komentar = mysqli_fetch_assoc(mysqli_query($koneksi,
+    "SELECT COUNT(*)                                   AS total,
+            COALESCE(SUM(status = 'menunggu'), 0)      AS menunggu
+     FROM comments"));
+
+$total_berita      = (int) $stat_berita['total'];
+$berita_terbit     = (int) $stat_berita['terbit'];
+$berita_draft      = (int) $stat_berita['draft'];
+$berita_terjadwal  = (int) $stat_berita['terjadwal'];
+$total_dibaca      = (int) $stat_berita['dibaca'];   // jumlah views = "pengunjung" (belum ada tabel pengunjung)
+$total_komentar    = (int) $stat_komentar['total'];
+$komentar_menunggu = (int) $stat_komentar['menunggu'];
+
+// ------------------------------------------------------------
+// 3. DAFTAR untuk panel (masing-masing maksimal 5 baris)
+// ------------------------------------------------------------
+// Berita terpopuler: hanya yang sudah terbit, diurutkan dari views terbanyak
+$berita_populer = mysqli_fetch_all(mysqli_query($koneksi,
+    "SELECT n.id, n.title, n.views, c.name AS kategori
+     FROM news n
+     JOIN categories c ON c.id = n.category_id
+     WHERE n.status = 'published'
+     ORDER BY n.views DESC, n.created_at DESC
+     LIMIT 5"), MYSQLI_ASSOC);
+
+// Berita terbaru: semua status (admin boleh melihat draft)
+$berita_terbaru = mysqli_fetch_all(mysqli_query($koneksi,
+    "SELECT n.id, n.title, n.status, n.created_at, c.name AS kategori
+     FROM news n
+     JOIN categories c ON c.id = n.category_id
+     ORDER BY n.created_at DESC
+     LIMIT 5"), MYSQLI_ASSOC);
+
+// Komentar terbaru beserta judul beritanya
+$komentar_terbaru = mysqli_fetch_all(mysqli_query($koneksi,
+    "SELECT cm.nama, cm.isi, cm.status, cm.created_at, n.title AS judul_berita
+     FROM comments cm
+     JOIN news n ON n.id = cm.news_id
+     ORDER BY cm.created_at DESC
+     LIMIT 5"), MYSQLI_ASSOC);
+
+// ------------------------------------------------------------
+// 4. KUNJUNGAN dari tabel `visits` (kolom: news_id, visited_at)
+//    Satu baris = satu kali berita dibuka pengunjung
+// ------------------------------------------------------------
+date_default_timezone_set('Asia/Makassar');   // WITA, sama dengan jam di header dashboard
+
+$total_kunjungan = (int) mysqli_fetch_row(mysqli_query($koneksi, "SELECT COUNT(*) FROM visits"))[0];
+
+// Jumlah kunjungan per tanggal untuk 365 hari terakhir (satu query saja)
+$mulai = date('Y-m-d', strtotime('-364 days'));
+$stmt  = mysqli_prepare($koneksi,
+    "SELECT DATE(visited_at) AS tgl, COUNT(*) AS jml
+     FROM visits
+     WHERE visited_at >= ?
+     GROUP BY DATE(visited_at)");
+mysqli_stmt_bind_param($stmt, "s", $mulai);
+mysqli_stmt_execute($stmt);
+$hasil_visits = mysqli_stmt_get_result($stmt);
+$harian = [];   // contoh: ['2026-11-28' => 14, '2026-11-27' => 9]
+while ($baris = mysqli_fetch_assoc($hasil_visits)) {
+    $harian[$baris['tgl']] = (int) $baris['jml'];
+}
+mysqli_stmt_close($stmt);
+
+$kunjungan_hari_ini = $harian[date('Y-m-d')] ?? 0;
+
+// Susun data per hari (dipakai untuk filter 7 hari & 30 hari)
+function deret_harian($harian, $jumlah_hari) {
+    $labels = []; $values = [];
+    for ($i = $jumlah_hari - 1; $i >= 0; $i--) {
+        $tgl      = date('Y-m-d', strtotime("-$i days"));
+        $labels[] = date('d/m', strtotime($tgl));
+        $values[] = $harian[$tgl] ?? 0;          // hari tanpa kunjungan = 0
+    }
+    return ['labels' => $labels, 'values' => $values];
+}
+
+// Susun data per minggu (filter 3 bulan = 13 minggu terakhir)
+function deret_mingguan($harian, $jumlah_minggu) {
+    $labels = []; $values = [];
+    for ($w = $jumlah_minggu - 1; $w >= 0; $w--) {
+        $total = 0;
+        for ($d = 0; $d < 7; $d++) {
+            $tgl    = date('Y-m-d', strtotime('-' . ($w * 7 + $d) . ' days'));
+            $total += $harian[$tgl] ?? 0;
+        }
+        $labels[] = date('d/m', strtotime('-' . ($w * 7 + 6) . ' days'));   // tanggal awal minggu
+        $values[] = $total;
+    }
+    return ['labels' => $labels, 'values' => $values];
+}
+
+// Susun data per bulan (filter 1 tahun = 12 bulan terakhir)
+function deret_bulanan($harian, $jumlah_bulan) {
+    $nama = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+    $labels = []; $values = [];
+    for ($m = $jumlah_bulan - 1; $m >= 0; $m--) {
+        $awal   = strtotime("first day of -$m months");
+        $prefix = date('Y-m', $awal);
+        $total  = 0;
+        foreach ($harian as $tgl => $jml) {
+            if (strpos($tgl, $prefix) === 0) $total += $jml;
+        }
+        $labels[] = $nama[(int) date('n', $awal) - 1] . ' ' . date('y', $awal);
+        $values[] = $total;
+    }
+    return ['labels' => $labels, 'values' => $values];
+}
+
+$data_chart = [
+    '7'   => deret_harian($harian, 7),
+    '30'  => deret_harian($harian, 30),
+    '90'  => deret_mingguan($harian, 13),
+    '365' => deret_bulanan($harian, 12),
+];
 ?>
-<!DOCTYPE html>
-<html lang="id">
+<!DOCTYPE php>
+<php lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kontak Pengembang & Redaksi - TanwirNews</title>
+    <title>Admin Dashboard - TanwirNews</title>
     <!-- Google Fonts: Plus Jakarta Sans & Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -39,7 +217,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             </div>
 
             <nav class="sidebar-menu">
-                <button class="nav-item" data-target="page-dashboard" onclick="navigateTo('page-dashboard', this)">
+                <button class="nav-item active" data-target="page-dashboard" onclick="navigateTo('page-dashboard', this)">
                     <span class="nav-left"><i class="fa-solid fa-house"></i> Dashboard</span>
                 </button>
 
@@ -65,7 +243,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
 
                 <button class="nav-item" data-target="page-komentar" onclick="navigateTo('page-komentar', this)">
                     <span class="nav-left"><i class="fa-solid fa-comments"></i> Komentar</span>
-                    <span class="nav-badge" id="sidebar-komentar-badge">0</span>
+                    <span class="nav-badge" id="sidebar-komentar-badge"><?= $komentar_menunggu ?></span>
                 </button>
 
                 <button class="nav-item" data-target="page-galeri" onclick="navigateTo('page-galeri', this)">
@@ -178,7 +356,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                     <!-- Notifikasi -->
                     <button class="notif-btn" title="Notifikasi Sistem" onclick="showToast('Tidak ada notifikasi baru dari server.', 'info')">
                         <i class="fa-regular fa-bell"></i>
-                        <span class="notif-badge" id="topbar-notif-badge">0</span>
+                        <span class="notif-badge" id="topbar-notif-badge"><?= $komentar_menunggu ?></span>
                     </button>
 
                     <!-- Profil Admin -->
@@ -188,8 +366,8 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
                                 <i class="fa-solid fa-user-tie"></i>
                             </div>
                             <div class="profile-meta">
-                                <div class="name">Admin <i class="fa-solid fa-chevron-down" style="font-size: 10px; margin-left: 2px;"></i></div>
-                                <div class="role">Super Admin</div>
+                                <div class="name"><?= h($nama_depan) ?> <i class="fa-solid fa-chevron-down" style="font-size: 10px; margin-left: 2px;"></i></div>
+                                <div class="role"><?= h($label_role) ?></div>
                             </div>
                         </div>
 
@@ -213,109 +391,272 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             <main class="content-body">
 
                 <!-- ==========================================
-                     HALAMAN KONTAK & DUKUNGAN TEKNIS
+                     VIEW 1: DASHBOARD UTAMA
                      ========================================== -->
-                <section id="page-kontak" class="page-section active">
+                <section id="page-dashboard" class="page-section active">
                     <div class="page-header-row">
                         <div class="page-title-box">
-                            <h2>Kontak Redaksi &amp; Dukungan Teknis</h2>
-                            <p>Hubungi tim redaksi portal pondok atau tim pengembang sistem jika mengalami kendala teknis.</p>
+                            <h2>Dashboard</h2>
+                            <p>Selamat datang kembali, <?= h($nama_depan) ?>!</p>
                         </div>
-                        <button class="btn btn-outline" onclick="navigateTo('page-dashboard')">
-                            <i class="fa-solid fa-arrow-left"></i> Kembali ke Dashboard
-                        </button>
+                        <div class="date-pill" id="live-date-pill">
+                            <i class="fa-regular fa-calendar-days"></i>
+                            <span id="live-clock-text">Memuat waktu...</span>
+                        </div>
                     </div>
 
-                    <div class="two-col-crud">
-                        <!-- Informasi Kontak -->
-                        <div class="card">
-                            <div class="card-header-red">
-                                <div class="title">
-                                    <i class="fa-solid fa-address-book"></i>
-                                    <span>Informasi Kontak Resmi</span>
+                    <!-- 4 Kartu Statistik (Nilai 0 / Kosong siap di-bind PHP) -->
+                    <div class="stats-grid">
+                        <div class="stat-card red">
+                            <div class="stat-top">
+                                <div class="stat-icon"><i class="fa-solid fa-file-lines"></i></div>
+                                <div class="stat-info">
+                                    <span class="label">Total Berita</span>
+                                    <div class="value" id="stat-total-berita"><?= number_format($total_berita, 0, ',', '.') ?></div>
+                                    <span class="trend"><i class="fa-solid fa-minus"></i> <?= $total_berita === 0 ? 'Belum ada data' : $berita_terbit . ' terbit, ' . $berita_draft . ' draft' ?></span>
                                 </div>
                             </div>
-                            <div class="card-body" style="display: flex; flex-direction: column; gap: 16px; font-size: 13.5px; color: #334155;">
-                                <div style="display: flex; gap: 12px; align-items: flex-start;">
-                                    <div class="stat-icon" style="width: 38px; height: 38px; border-radius: 8px; background: #FEE2E2; color: var(--primary-red); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                                        <i class="fa-solid fa-mosque"></i>
-                                    </div>
-                                    <div>
-                                        <div style="font-weight: 700; color: var(--text-dark);">Sekretariat Redaksi TanwirNews</div>
-                                        <div style="color: var(--text-muted);">Kompleks Pondok Pesantren &amp; Pusat Informasi</div>
-                                    </div>
-                                </div>
-
-                                <div style="display: flex; gap: 12px; align-items: flex-start;">
-                                    <div class="stat-icon" style="width: 38px; height: 38px; border-radius: 8px; background: #DBEAFE; color: #2563EB; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                                        <i class="fa-solid fa-envelope"></i>
-                                    </div>
-                                    <div>
-                                        <div style="font-weight: 700; color: var(--text-dark);">Email Dukungan</div>
-                                        <div style="color: var(--text-muted);">tanwirsekolah2022@gmail.com</div>
-                                    </div>
-                                </div>
-
-                                <div style="display: flex; gap: 12px; align-items: flex-start;">
-                                    <div class="stat-icon" style="width: 38px; height: 38px; border-radius: 8px; background: #DCFCE7; color: #16A34A; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                                        <i class="fa-brands fa-whatsapp"></i>
-                                    </div>
-                                    <div>
-                                        <div style="font-weight: 700; color: var(--text-dark);">WhatsApp Tim Teknis (XII PPLG)</div>
-                                        <div style="color: var(--text-muted);">+62 813-5621-040 (Senin - Sabtu, 08.00 - 16.00 WITA)</div>
-                                    </div>
-                                </div>
-                            </div>
+                            <svg class="stat-wave" viewBox="0 0 200 40" preserveAspectRatio="none">
+                                <path d="M0 30 Q 50 10, 100 25 T 200 15 L 200 40 L 0 40 Z" fill="#C40000"/>
+                            </svg>
                         </div>
 
-                        <!-- Form Kirim Pesan / Laporan Kendala -->
+                        <div class="stat-card blue">
+                            <div class="stat-top">
+                                <div class="stat-icon"><i class="fa-solid fa-users"></i></div>
+                                <div class="stat-info">
+                                    <span class="label">Total Pengunjung</span>
+                                    <div class="value" id="stat-total-pengunjung"><?= number_format($total_kunjungan, 0, ',', '.') ?></div>
+                                    <span class="trend"><i class="fa-solid fa-minus"></i> <?= number_format($kunjungan_hari_ini, 0, ',', '.') ?> hari ini</span>
+                                </div>
+                            </div>
+                            <svg class="stat-wave" viewBox="0 0 200 40" preserveAspectRatio="none">
+                                <path d="M0 28 Q 60 12, 120 26 T 200 12 L 200 40 L 0 40 Z" fill="#2563EB"/>
+                            </svg>
+                        </div>
+
+                        <div class="stat-card orange">
+                            <div class="stat-top">
+                                <div class="stat-icon"><i class="fa-solid fa-comment-dots"></i></div>
+                                <div class="stat-info">
+                                    <span class="label">Total Komentar</span>
+                                    <div class="value" id="stat-total-komentar"><?= number_format($total_komentar, 0, ',', '.') ?></div>
+                                    <span class="trend"><i class="fa-solid fa-minus"></i> <?= $komentar_menunggu === 0 ? 'Tidak ada yang menunggu' : $komentar_menunggu . ' menunggu moderasi' ?></span>
+                                </div>
+                            </div>
+                            <svg class="stat-wave" viewBox="0 0 200 40" preserveAspectRatio="none">
+                                <path d="M0 32 Q 55 15, 110 28 T 200 14 L 200 40 L 0 40 Z" fill="#EA580C"/>
+                            </svg>
+                        </div>
+
+                        <div class="stat-card purple">
+                            <div class="stat-top">
+                                <div class="stat-icon"><i class="fa-solid fa-clock"></i></div>
+                                <div class="stat-info">
+                                    <span class="label">Berita Terjadwal</span>
+                                    <div class="value" id="stat-berita-terjadwal"><?= number_format($berita_terjadwal, 0, ',', '.') ?></div>
+                                    <span class="trend"><i class="fa-solid fa-minus"></i> <?= $berita_terjadwal === 0 ? 'Belum ada jadwal' : 'Menunggu waktu tayang' ?></span>
+                                </div>
+                            </div>
+                            <svg class="stat-wave" viewBox="0 0 200 40" preserveAspectRatio="none">
+                                <path d="M0 25 Q 50 35, 110 18 T 200 22 L 200 40 L 0 40 Z" fill="#7C3AED"/>
+                            </svg>
+                        </div>
+                    </div>
+
+                    <!-- Baris Tengah: Statistik Pengunjung & Berita Terpopuler -->
+                    <div class="mid-grid">
+                        <!-- Chart Skeleton -->
                         <div class="card">
                             <div class="card-header">
                                 <div class="card-title">
-                                    <i class="fa-solid fa-paper-plane"></i>
-                                    <span>Kirim Pesan atau Laporan Kendala</span>
+                                    <i class="fa-solid fa-chart-column"></i>
+                                    <span>Statistik Pengunjung</span>
+                                </div>
+                                <div class="filter-pills">
+                                    <button class="filter-pill" onclick="setChartFilter(this, '7')">7 Hari</button>
+                                    <button class="filter-pill active" onclick="setChartFilter(this, '30')">30 Hari</button>
+                                    <button class="filter-pill" onclick="setChartFilter(this, '90')">3 Bulan</button>
+                                    <button class="filter-pill" onclick="setChartFilter(this, '365')">1 Tahun</button>
                                 </div>
                             </div>
                             <div class="card-body">
-                                <form id="form-kontak-bantuan" onsubmit="event.preventDefault(); showToast('Pesan berhasil dikirim ke Tim Pengembang TanwirNews.', 'success'); this.reset();">
-                                    <div class="form-group">
-                                        <label class="form-label" for="kontak_nama">Nama Pengirim <span class="req">*</span></label>
-                                        <input type="text" id="kontak_nama" class="form-control" placeholder="Nama lengkap admin / staf..." required>
+                                <div class="chart-skeleton-box">
+                                    <svg id="chart-visits" viewBox="0 0 600 180" style="width: 100%; height: 185px;"></svg>
+                                    <div class="chart-empty-badge" id="chart-empty" style="display: none;">
+                                        <i class="fa-solid fa-chart-line" style="color: var(--primary-red); margin-right: 4px;"></i>
+                                        Belum ada kunjungan pada periode ini
                                     </div>
+                                </div>
+                            </div>
+                        </div>
 
-                                    <div class="form-group">
-                                        <label class="form-label" for="kontak_kategori">Topik Pesan <span class="req">*</span></label>
-                                        <select id="kontak_kategori" class="form-control" required>
-                                            <option value="teknis">Kendala Teknis Dashboard</option>
-                                            <option value="akun">Reset Akun &amp; Hak Akses</option>
-                                            <option value="redaksi">Koordinasi Publikasi Berita</option>
-                                            <option value="lainnya">Saran &amp; Masukan Fitur</option>
-                                        </select>
-                                    </div>
+                        <!-- Berita Terpopuler -->
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="card-title">
+                                    <i class="fa-solid fa-star"></i>
+                                    <span>Berita Terpopuler</span>
+                                </div>
+                                <button class="link-action" onclick="navigateTo('page-berita')">
+                                    Lihat Semua <i class="fa-solid fa-arrow-right"></i>
+                                </button>
+                            </div>
+                            <div class="card-body">
+                                <?php if (empty($berita_populer)): ?>
+                                <div class="empty-state" style="padding: 36px 16px;">
+                                    <div class="empty-icon"><i class="fa-solid fa-ranking-star"></i></div>
+                                    <h4>Belum Ada Peringkat Berita</h4>
+                                    <p>Daftar berita dengan jumlah pembaca tertinggi akan muncul otomatis setelah artikel diterbitkan.</p>
+                                </div>
+                                <?php else: ?>
+                                <ol style="list-style: none; margin: 0; padding: 0;">
+                                    <?php foreach ($berita_populer as $no => $b): ?>
+                                    <li style="display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border-color);">
+                                        <span style="font-weight: 700; color: var(--primary-red); width: 20px;"><?= $no + 1 ?></span>
+                                        <div style="flex: 1; min-width: 0;">
+                                            <div style="font-size: 13.5px; font-weight: 600; line-height: 1.35;"><?= h($b['title']) ?></div>
+                                            <div style="font-size: 12px; color: var(--text-muted);"><?= h($b['kategori']) ?></div>
+                                        </div>
+                                        <span style="font-size: 12px; color: var(--text-muted); white-space: nowrap;">
+                                            <i class="fa-regular fa-eye"></i> <?= number_format((int) $b['views'], 0, ',', '.') ?>
+                                        </span>
+                                    </li>
+                                    <?php endforeach; ?>
+                                </ol>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    </div>
 
-                                    <div class="form-group">
-                                        <label class="form-label" for="kontak_pesan">Detail Pesan <span class="req">*</span></label>
-                                        <textarea id="kontak_pesan" class="form-control" style="min-height: 120px;" placeholder="Jelaskan kendala atau pertanyaan Anda secara rinci..." required></textarea>
-                                    </div>
-
-                                    <button type="submit" class="btn btn-primary">
-                                        <i class="fa-solid fa-paper-plane"></i> Kirim Pesan
+                    <!-- Baris Bawah: Berita Terbaru, Komentar Terbaru, Aksi Cepat -->
+                    <div class="bottom-grid">
+                        <!-- Card Header Merah: Berita Terbaru -->
+                        <div class="card">
+                            <div class="card-header-red">
+                                <div class="title">
+                                    <i class="fa-regular fa-newspaper"></i>
+                                    <span>Berita Terbaru</span>
+                                </div>
+                                <button class="link-white" onclick="navigateTo('page-berita')">
+                                    Lihat Semua <i class="fa-solid fa-arrow-right"></i>
+                                </button>
+                            </div>
+                            <div class="card-body">
+                                <?php if (empty($berita_terbaru)): ?>
+                                <div class="empty-state" style="padding: 32px 14px;">
+                                    <div class="empty-icon"><i class="fa-regular fa-folder-open"></i></div>
+                                    <h4>Belum Ada Berita</h4>
+                                    <p>Data berita dari tabel <code>news</code> belum tersedia.</p>
+                                    <button class="btn btn-primary btn-sm" onclick="bukaFormBerita()">
+                                        <i class="fa-solid fa-plus"></i> Tulis Berita
                                     </button>
-                                </form>
+                                </div>
+                                <?php else: ?>
+                                <ul style="list-style: none; margin: 0; padding: 0;">
+                                    <?php foreach ($berita_terbaru as $b): ?>
+                                    <?php [$kelas_badge, $label_badge] = info_status($b['status']); ?>
+                                    <li style="display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border-color);">
+                                        <div style="flex: 1; min-width: 0;">
+                                            <a href="form-berita.php?id=<?= (int) $b['id'] ?>" style="font-size: 13.5px; font-weight: 600; line-height: 1.35; color: inherit; text-decoration: none;"><?= h($b['title']) ?></a>
+                                            <div style="font-size: 12px; color: var(--text-muted);">
+                                                <?= h($b['kategori']) ?> &bull; <?= h(date('d/m/Y H:i', strtotime($b['created_at']))) ?>
+                                            </div>
+                                        </div>
+                                        <span class="badge <?= $kelas_badge ?>"><?= $label_badge ?></span>
+                                    </li>
+                                    <?php endforeach; ?>
+                                </ul>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+
+                        <!-- Card Header Merah: Komentar Terbaru -->
+                        <div class="card">
+                            <div class="card-header-red">
+                                <div class="title">
+                                    <i class="fa-regular fa-comments"></i>
+                                    <span>Komentar Terbaru</span>
+                                </div>
+                                <button class="link-white" onclick="navigateTo('page-komentar')">
+                                    Lihat Semua <i class="fa-solid fa-arrow-right"></i>
+                                </button>
+                            </div>
+                            <div class="card-body">
+                                <?php if (empty($komentar_terbaru)): ?>
+                                <div class="empty-state" style="padding: 32px 14px;">
+                                    <div class="empty-icon"><i class="fa-regular fa-comment-dots"></i></div>
+                                    <h4>Belum Ada Komentar</h4>
+                                    <p>Komentar pengunjung yang menunggu moderasi akan tampil di panel ini.</p>
+                                </div>
+                                <?php else: ?>
+                                <ul style="list-style: none; margin: 0; padding: 0;">
+                                    <?php foreach ($komentar_terbaru as $k): ?>
+                                    <?php [$kelas_badge, $label_badge] = info_status_komentar($k['status']); ?>
+                                    <li style="display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--border-color);">
+                                        <div style="flex: 1; min-width: 0;">
+                                            <div style="font-size: 13.5px; font-weight: 600;"><?= h($k['nama']) ?></div>
+                                            <div style="font-size: 13px; line-height: 1.4;"><?= h(mb_strimwidth($k['isi'], 0, 80, '...', 'UTF-8')) ?></div>
+                                            <div style="font-size: 12px; color: var(--text-muted);">pada <?= h(mb_strimwidth($k['judul_berita'], 0, 40, '...', 'UTF-8')) ?></div>
+                                        </div>
+                                        <span class="badge <?= $kelas_badge ?>"><?= $label_badge ?></span>
+                                    </li>
+                                    <?php endforeach; ?>
+                                </ul>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+
+                        <!-- Card Header Merah: Aksi Cepat -->
+                        <div class="card">
+                            <div class="card-header-red">
+                                <div class="title">
+                                    <i class="fa-solid fa-bolt"></i>
+                                    <span>Aksi Cepat</span>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <div class="quick-actions-grid">
+                                    <button class="qa-btn red" onclick="bukaFormBerita()">
+                                        <div class="qa-icon"><i class="fa-solid fa-file-circle-plus"></i></div>
+                                        <span>Tambah Berita</span>
+                                    </button>
+                                    <button class="qa-btn amber" onclick="navigateTo('page-kategori')">
+                                        <div class="qa-icon"><i class="fa-solid fa-folder-plus"></i></div>
+                                        <span>Kelola Kategori</span>
+                                    </button>
+                                    <button class="qa-btn blue" onclick="navigateTo('page-komentar')">
+                                        <div class="qa-icon"><i class="fa-solid fa-comments"></i></div>
+                                        <span>Lihat Komentar</span>
+                                    </button>
+                                    <button class="qa-btn green" onclick="navigateTo('page-galeri')">
+                                        <div class="qa-icon"><i class="fa-solid fa-cloud-arrow-up"></i></div>
+                                        <span>Upload Foto</span>
+                                    </button>
+                                    <button class="qa-btn purple" onclick="navigateTo('page-jadwal')">
+                                        <div class="qa-icon"><i class="fa-solid fa-calendar-check"></i></div>
+                                        <span>Jadwal Publikasi</span>
+                                    </button>
+                                    <button class="qa-btn cyan" onclick="navigateTo('page-backup')">
+                                        <div class="qa-icon"><i class="fa-solid fa-server"></i></div>
+                                        <span>Backup Database</span>
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
                 </section>
-</main>
+
+            </main>
 
             <!-- FOOTER MARUN GELAP -->
             <footer class="admin-footer">
                 <div><strong>TanwirNews</strong> &copy; 2026. Semua Hak Cipta Dilindungi.</div>
                 <div class="footer-links">
-                    <a href="tentang.php">Tentang</a>
-                    <a href="bantuan.php">Bantuan</a>
-                    <a href="keamanan.php">Keamanan</a>
-                    <a href="kontak.php">Kontak</a>
+                    <a href="javascript:void(0)" onclick="showToast('Portal Berita & Informasi Pondok - Proyek UAS XII PPLG', 'info')">Tentang</a>
+                    <a href="javascript:void(0)" onclick="showToast('Panduan penggunaan dashboard tersedia di Dokumentasi Teknis.', 'info')">Bantuan</a>
+                    <a href="javascript:void(0)" onclick="showToast('Dilindungi autentikasi session & validasi input.', 'info')">Keamanan</a>
+                    <a href="javascript:void(0)" onclick="showToast('Hubungi Tim Pengembang XII PPLG.', 'info')">Kontak</a>
                 </div>
             </footer>
         </div>
@@ -423,11 +764,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             'page-riwayat': 'riwayat.php',
             'page-backup': 'backup.php',
             'page-pengaturan': 'pengaturan.php',
-            'page-password': 'password.php',
-            'page-tentang': 'tentang.php',
-            'page-bantuan': 'bantuan.php',
-            'page-keamanan': 'keamanan.php',
-            'page-kontak': 'kontak.php'
+            'page-password': 'password.php'
         };
 
         // 1. Live Tanggal & Waktu WITA pada Header Dashboard
@@ -535,10 +872,10 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             if (modal) modal.classList.add('show');
         }
 
-        function prosesLogout() {
-            tutupModal('modal-logout');
-            window.location.href = 'login.php';
-        }
+function prosesLogout() {
+    tutupModal('modal-logout');
+    window.location.href = 'logout.php';
+}
 
         // 7. Buka Form Berita & Auto-Slug
         function bukaFormBerita() {
@@ -732,9 +1069,10 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             if (modal) modal.classList.add('show');
         }
 
-        function setChartFilter(btn) {
+        function setChartFilter(btn, range) {
             btn.parentElement.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
             btn.classList.add('active');
+            renderChart(range);   // gambar ulang grafik sesuai periode yang dipilih
         }
 
         function filterStatusTab(btn, statusName) {
@@ -760,7 +1098,7 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             if (type === 'success') icon = 'fa-circle-check';
             if (type === 'error') icon = 'fa-circle-exclamation';
 
-            toast.innerHTML = `<i class="fa-solid ${icon}"></i><span>${message}</span>`;
+            toast.innerphp = `<i class="fa-solid ${icon}"></i><span>${message}</span>`;
             container.appendChild(toast);
 
             setTimeout(() => {
@@ -771,5 +1109,72 @@ wajib_login();                 // belum punya gelang? langsung diusir ke login.p
             }, 3400);
         }
     </script>
+
+    <!-- ==========================================
+         BACKEND: Data & penggambar grafik statistik pengunjung
+         Data berasal dari tabel `visits` (dihitung di bagian atas file ini)
+         ========================================== -->
+    <script>
+        const DATA_CHART = <?= json_encode($data_chart, JSON_UNESCAPED_UNICODE) ?>;
+
+        // Pembulatan sumbu Y ke angka "rapi" (1, 2, 5, 10, 20, 50, ...)
+        function niceMax(v) {
+            if (v <= 4) return 4;
+            const pangkat = Math.pow(10, Math.floor(Math.log10(v)));
+            for (const k of [1, 2, 5, 10]) {
+                if (v <= k * pangkat) return k * pangkat;
+            }
+            return 10 * pangkat;
+        }
+
+        function renderChart(range) {
+            const svg = document.getElementById('chart-visits');
+            const emptyBadge = document.getElementById('chart-empty');
+            const data = DATA_CHART[range];
+            if (!svg || !data) return;
+
+            const labels = data.labels, values = data.values, n = values.length;
+            const total = values.reduce((a, b) => a + b, 0);
+            const maks = niceMax(Math.max(...values));
+            const X0 = 55, X1 = 575, Y0 = 155, TINGGI = 135;   // area gambar di dalam viewBox 600x180
+
+            const x = i => n === 1 ? (X0 + X1) / 2 : X0 + (X1 - X0) * i / (n - 1);
+            const y = v => Y0 - (v / maks) * TINGGI;
+
+            let out = '';
+
+            // Garis bantu horizontal + angka sumbu Y (0, 25%, 50%, 75%, 100%)
+            for (let g = 0; g <= 4; g++) {
+                const nilai = maks * g / 4;
+                const yy = y(nilai);
+                out += `<line x1="45" y1="${yy}" x2="585" y2="${yy}" stroke="${g === 0 ? '#CBD5E1' : '#E2E8F0'}" ${g === 0 ? 'stroke-width="1.5"' : 'stroke-dasharray="4"'}/>`;
+                out += `<text x="35" y="${yy + 4}" text-anchor="end" font-size="10" fill="#94A3B8">${Math.round(nilai)}</text>`;
+            }
+
+            // Area + garis data
+            const titik = values.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+            out += `<polygon points="${x(0)},${Y0} ${titik} ${x(n - 1)},${Y0}" fill="#C40000" opacity="0.08"/>`;
+            out += `<polyline points="${titik}" fill="none" stroke="#C40000" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+
+            // Titik data + tooltip saat kursor diarahkan
+            values.forEach((v, i) => {
+                const kecil = n <= 14;
+                out += `<circle cx="${x(i)}" cy="${y(v)}" r="${kecil ? 3.5 : 6}" fill="${kecil ? '#C40000' : 'transparent'}"><title>${labels[i]}: ${v} kunjungan</title></circle>`;
+            });
+
+            // Label sumbu X: tampilkan maksimal ~7 label supaya tidak bertumpuk
+            const langkah = Math.max(1, Math.ceil(n / 7));
+            labels.forEach((lb, i) => {
+                if (i % langkah === 0 || i === n - 1) {
+                    out += `<text x="${x(i)}" y="172" text-anchor="middle" font-size="10" fill="#94A3B8">${lb}</text>`;
+                }
+            });
+
+            svg.innerHTML = out;
+            if (emptyBadge) emptyBadge.style.display = total === 0 ? '' : 'none';
+        }
+
+        renderChart('30');   // tampilan awal = filter "30 Hari" (yang aktif)
+    </script>
 </body>
-</html>
+</php>
